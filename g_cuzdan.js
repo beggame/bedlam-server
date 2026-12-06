@@ -16,6 +16,7 @@
 'use strict';
 const crypto = require('crypto'), fs = require('fs'), path = require('path'), express = require('express');
 const { playDogrula, playOnayla, hizAsildi, urunUygun } = require('./g_magaza');
+const butunluk = require('./g_butunluk').kur();   // Play Integrity yalnız ölçüm (davranış değişmez)
 
 const PROJE = process.env.FIREBASE_PROJE || 'bedlam-94bfc';
 const FS_AD = `projects/${PROJE}/databases/(default)/documents`, FS = 'https://firestore.googleapis.com/v1/' + FS_AD;
@@ -177,7 +178,7 @@ const EFSANE_ADAY = Object.entries(DUKKAN.fiyat).filter(([k, f]) => f.gem >= 50 
 function efsaneSec(uid, id, c) { const l = EFSANE_ADAY.filter(x => !c.sahip.includes(x)); return l.length ? l[crypto.createHash('sha256').update(uid + ':' + id).digest().readUInt32BE(0) % l.length] : ''; }
 function kur(app, secenek = {}) {
   const dogrula = secenek.dogrula || playDogrula, onayla = secenek.onayla || playOnayla;
-  app.use('/g/cuzdan', express.json({ limit: '8kb' }));
+  app.use('/g/cuzdan', express.json({ limit: '16kb' }));   /* 16kb: /odul isteğe bağlı Play Integrity jetonu (bt, ≤ 8192) + kimlik jetonu */
   const yanit = (res, kod, o) => { if (o.ok === false) istat.red++; res.status(kod).json({ v: 1, ...o }); };
   async function ortak(req, res) {
     res.set('Cache-Control', 'no-store'); const d = req.body || {};
@@ -276,6 +277,7 @@ function kur(app, secenek = {}) {
   //   Yanıt: { ok:true, durum:'verildi'|'zaten', miktar (verilen gem), gem, sahip, ilkPaket } | { ok:false, durum:'gecersiz'|'sinir'|'limit' }
   app.post('/g/cuzdan/odul', async (req, res) => {
     const o = await ortak(req, res); if (!o) return; const { d, uid } = o; istat.odul = (istat.odul || 0) + 1;
+    if (d.bt) butunluk.isle(uid, d.bt, d.tur, d.id).catch(() => {});   /* await YOK: yanıt/gecikme aynı */
     const id = typeof d.id === 'string' ? d.id : ''; let gem = 0, idx = -1;
     if (d.tur === 'hafta') {   // haftalık yol gemisi: id 'w<ISO yıl>-<hafta 2 hane>' (örn w2026-46); miktar kupa.json haftaSeri + cüzdan hs/hw (istemci gönderemez); şimdiki ya da bir önceki ISO hafta (sunucu saati, UTC)
       const m = /^w([0-9]{4})-([0-9]{2})$/.exec(id), simdiH = Date.now(), bu = isoHafta(simdiH), once = isoHafta(simdiH - 7 * 864e5), ileri = isoHafta(simdiH + 14 * 36e5);   /* ileri: UTC+14'e kadar saat dilimi (yerel Pazartesi, UTC hâlâ Pazar) */
@@ -315,7 +317,7 @@ function kur(app, secenek = {}) {
         }
         if (gem > 0) gemGiris(c, gem);
         const s = await yaz(uid, w, c, [{ yol: `odul/${uid}_${odId}`, alan: { uid, tur: d.tur, id, gem, t: simdi, ...(n ? { n } : {}), ...(oge ? { oge } : {}) } }]);
-        if (s === 'ok') { console.log(`[cuzdan] +${gem} gem ${d.tur} ${id} ${uid.slice(0, 8)}`); if (oge) istat.odulEfsane++; if (gem > 0) odulIzle(uid, d.tur, gem, simdi, KUPA.odulIzleme); return yanit(res, 200, { ok: true, durum: 'verildi', miktar: gem, ...(n ? { n } : {}), ...(oge ? { oge } : {}), ...cuzdanYanit(c) }); }
+        if (s === 'ok') { console.log(`[cuzdan] +${gem} gem ${d.tur} ${id} ${uid.slice(0, 8)}`); if (oge) istat.odulEfsane++; if (gem > 0) { odulIzle(uid, d.tur, gem, simdi, KUPA.odulIzleme); butunluk.gemSay(uid, gem); } return yanit(res, 200, { ok: true, durum: 'verildi', miktar: gem, ...(n ? { n } : {}), ...(oge ? { oge } : {}), ...cuzdanYanit(c) }); }
         if (s === 'var') { const w2 = await oku(uid); if (w2.var !== w.var || w2.updateTime !== w.updateTime) continue; const eski = await belgeOku(`odul/${uid}_${odId}`); return yanit(res, 200, { ok: true, durum: 'zaten', miktar: eski ? (eski.gem || 0) : gem, ...(eski && eski.n ? { n: eski.n } : {}), ...(eski && eski.oge ? { oge: eski.oge } : {}), ...cuzdanYanit(w2.c) }); }   // cüzdan değişmedi → bu kimlik daha önce verilmiş
       }
       return yanit(res, 409, { ok: false, durum: 'hata' });
@@ -372,4 +374,4 @@ async function iadeUygula(iz, kayit = {}) {
   }
   throw new Error('iade cakisma');
 }
-module.exports = { odulIzle, _odulHiz: odulHiz, haftaMs, seriHesap, efsaneSec, EFSANE_ADAY, isoHafta, setGoc, kur, iadeUygula, gemGiris, yolGem, kimlikDogrula, kimlikDogrulaAyrinti, erisimJetonu, istat, ogeEkle, kutuMiktar, olcekle, coz, _bellek: bellek };
+module.exports = { butunluk, odulIzle, _odulHiz: odulHiz, haftaMs, seriHesap, efsaneSec, EFSANE_ADAY, isoHafta, setGoc, kur, iadeUygula, gemGiris, yolGem, kimlikDogrula, kimlikDogrulaAyrinti, erisimJetonu, istat, ogeEkle, kutuMiktar, olcekle, coz, _bellek: bellek };
