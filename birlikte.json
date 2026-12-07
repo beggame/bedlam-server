@@ -1,0 +1,94 @@
+{
+ "_aciklama": "HEP BİRLİKTE — Büyük Tank (g_birlikte.js; gerekçe godot/BUYUK-TANK-PLAN.md, godot/EKONOMI.md › HEP BİRLİKTE). Süresiz ortak asit tankı: dolunca yeni tank açılır. Ödül tank dolunca, oyuncunun O TANKA kişisel katkısına göre, eşik başına bir kez (odul/<uid>_bt<id>_<esik>). Coin yok.",
+ "puan": {
+  "_aciklama": "Maç 1, galibiyet +1, sunucunun gördüğü çevrimiçi maçta rakip +1 (gizli bot rakip dahil: hızlı aramada kuyrukta bekleyip gizli rakibe geçen; ayrı günlük tavan kisisel.gizliGun), özel oda (arkadaş) puan × ozelCarpan + ozelEk. EP 2026-12-07: arkadaş ×2 çok; ×1 + 1 (3–4/maç).",
+  "mac": 1,
+  "galibiyet": 1,
+  "cevrimici": 1,
+  "ozelCarpan": 1,
+  "ozelEk": 1
+ },
+ "kisisel": {
+  "_aciklama": "offlineGun: doğrulanamayan (çevrimdışı/bot ya da sunucunun görmediği çevrimiçi iddia) kişisel puan günde en çok. dogrulanmisGun: doğrulanmış (çevrimiçi/özel oda) kişisel puan günde en çok; 0 = TAVANSIZ (EP kararı: çevrimiçi ve arkadaşı kısıtlama; yalnız acil ayar). aralikSn: iki katkı arası en az. beklemeSn: maç başı→sonu en az (daha kısa maç hak doğurmaz). macBekleSn: maç sürerken gelen katkıya 'erken' ile önerilen yeniden deneme. galibiyetBekleDk: özel oda galibiyet bonusu, maçın tüm oyuncuları bildirmezse en geç bu kadar sonra çözülür (tek iddia → verilir, çakışma → verilmez). zatenKutuDk: ödül 'zaten' yanıtında kutu yalnız bu kadar dakika içinde verilmiş ödülde döner. gizliGun: gizli rakip maçından günde en çok. gizliKuyrukSn: hızlı aramada en az bu kadar bekleyip çıkan gizli rakip adayı. gizliMac: bir arama en çok bu kadar gizli maç (ilk maç + rövanşlar; aralarında ≥ beklemeSn). Hızlı arama insan rövanşı istemcinin rovans_mac bildirimiyle ayrı maç sayılır.",
+  "offlineGun": 40,
+  "gizliGun": 60,
+  "gizliKuyrukSn": 6,
+  "gizliMac": 4,
+  "dogrulanmisGun": 0,
+  "aralikSn": 90,
+  "beklemeSn": 60,
+  "macBekleSn": 20,
+  "galibiyetBekleDk": 30,
+  "zatenKutuDk": 10
+ },
+ "esikler": [
+  {
+   "puan": 10,
+   "kutu": "buyuk",
+   "kutuMiktar": 1
+  },
+  {
+   "puan": 40,
+   "gem": 5,
+   "yasGun": 7
+  },
+  {
+   "puan": 80,
+   "kutu": "buyuk",
+   "kutuMiktar": 1
+  },
+  {
+   "puan": 150,
+   "kostum": true,
+   "yasGun": 14,
+   "bagliHesap": true,
+   "yedekKutu": "buyuk"
+  }
+ ],
+ "kostumBagliHesap": true,
+ "tank": {
+  "_ilkRiyi": "Tank 1 için 'iyi' günlük GERÇEK katkı (R_iyi). ŞİMDİLİK TAHMİN: kullanıcının Firebase verisiyle (günlük mac_bitti × 1,5 puan × güvenilir hesap payı) güncellenecek (godot/KULLANICI-YAPACAK.md). Ortam BIRLIKTE_ILK_RIYI üstüne yazar.",
+  "ilkRiyi": 150,
+  "_aciklama": "T = hedefCarpan × R_iyi. Bot her gün sabit T/botGun, saat saat eşit (gerçek katkı 0 → botGun. günde dolar). Sonraki tank: R_iyi = riyiCarpan × önceki tankın ortalama günlük gerçek katkısı; T önceki T'nin altSinir–ustSinir katı, en az minHedef. sonCagriGun: tank dolduktan sonra katkı önceki tankın kişisel sayacına da yazılır; yalnız önceki tankta en az sonCagriEsik (kostümden önceki son eşik, 80) puanı olana (EP 2026-12-07). odulGun: ödül alma süresi (dolmadan sonra). bekleyenEnCok: aynı anda ödülü alınabilir dolmuş tank sayısı.",
+  "hedefCarpan": 60,
+  "botGun": 30,
+  "riyiCarpan": 1.2,
+  "altSinir": 0.6,
+  "ustSinir": 1.8,
+  "minHedef": 300,
+  "sonCagriGun": 7,
+  "sonCagriEsik": 80,
+  "odulGun": 14,
+  "bekleyenEnCok": 2
+ },
+ "kostumSira": [
+  "var_raider_zirh",
+  "var_ordek_kurtarma",
+  "var_veba_soylu",
+  "var_balik_susi",
+  "var_alev_duellocu",
+  "var_veba_karga",
+  "var_ponpon_yildiz",
+  "var_veba_elci",
+  "var_kovboy_serif",
+  "var_kaya_gomlek",
+  "var_bilge_cubbe",
+  "var_cilgin_firavun",
+  "var_cilgin_donusum",
+  "var_kadavra_drakula",
+  "var_turist_kutup",
+  "var_kivilcim_zebani",
+  "var_kivilcim_melek",
+  "var_dedektif_baba"
+ ],
+ "filtre": {
+  "_aciklama": "Genel tanka giriş (güvenlik denetimi 2026-12-06 + 2. tur): hesap başına günde hesapGun puan (görünmez), IP başına günde ipGun / ISO haftada ipHafta (bellekte, yeniden başlatmada sıfırlanır), yalnız güvenilir hesap (bağlı hesap — Firebase identities'te anonim olmayan sağlayıcı — ya da anonimse ilk katkıdan guvenSaat saat sonra VE en az guvenMac doğrulanmış maç). Saatlik adil pay: bir hesap saatte en çok R_iyi × saatlikRiyi × saatlikHesapPay; küresel R_iyi × saatlikRiyi aşımı yalnız izlenir (anomali günlüğü, engellemez). Filtrelenen puan kişisel katkıya yine sayılır.",
+  "hesapGun": 25,
+  "ipGun": 150,
+  "ipHafta": 200,
+  "guvenSaat": 48,
+  "guvenMac": 3,
+  "saatlikRiyi": 0.5,
+  "saatlikHesapPay": 0.1
+ }
+}

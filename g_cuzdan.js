@@ -64,6 +64,15 @@ async function certAl() {
   })();
   return certBekle;
 }
+/** Bağlı (anonim olmayan) hesap mı: firebase.identities içinde anonim olmayan sağlayıcı (google.com, playgames.google.com, email, …) ya da sign_in_provider anonim değil.
+ *  Anonim hesabı sonradan Google/Play Games'e bağlanan oyuncunun yenilenen jetonunda sign_in_provider 'anonymous' kalabilir; identities ise bağlantıyı gösterir. */
+function bagliHesapMi(fb) {
+  if (!fb || typeof fb !== 'object') return false;
+  const s = typeof fb.sign_in_provider === 'string' ? fb.sign_in_provider : '';
+  if (s && s !== 'anonymous') return true;
+  const id = fb.identities; if (!id || typeof id !== 'object' || Array.isArray(id)) return false;
+  return Object.entries(id).some(([k, v]) => k !== 'anonymous' && Array.isArray(v) && v.length > 0);
+}
 /** { uid, exp } (exp: saniye). kimlikDogrula bunun yalnız uid döndüren hâlidir (imza/davranış değişmez). */
 async function kimlikDogrulaAyrinti(idJeton) {
   if (typeof idJeton !== 'string' || idJeton.length > 4096) throw new Error('bicim');
@@ -73,7 +82,8 @@ async function kimlikDogrulaAyrinti(idJeton) {
   if (!crypto.createVerify('RSA-SHA256').update(h + '.' + p).verify(c, Buffer.from(s, 'base64url'))) throw new Error('imza');
   const simdi = Date.now() / 1000;
   if (P.aud !== PROJE || P.iss !== 'https://securetoken.google.com/' + PROJE || !(P.exp > simdi) || P.iat > simdi + 300 || !P.sub) throw new Error('iddia');
-  return { uid: P.sub, exp: P.exp };
+  const saglayici = typeof P.firebase?.sign_in_provider === 'string' ? P.firebase.sign_in_provider : '';
+  return { uid: P.sub, exp: P.exp, saglayici, bagli: bagliHesapMi(P.firebase) };   /* saglayici: anonymous | playgames.google.com | ... ; bagli: HEP BİRLİKTE güven/kostüm kontrolü */
 }
 async function kimlikDogrula(idJeton) { return (await kimlikDogrulaAyrinti(idJeton)).uid; }
 
@@ -285,12 +295,12 @@ function kur(app, secenek = {}) {
       if (id !== 'w' + bu && id !== 'w' + once && id !== 'w' + ileri) { const eski = +m[1] * 100 + +m[2] < +bu.replace('-', ''); return eski ? yanit(res, 200, { ok: false, durum: 'suresi_gecti' }) : yanit(res, 400, { ok: false, durum: 'gecersiz' }); }
       gem = 1;   /* yer tutucu: gerçek miktar seriHesap (döngüde) */
     }
-    const odId = id.replace(/:/g, '~');   /* Firestore belge kimliği: ':' URL'de özel yöntem ayracı olabilir */
+    const odId = id.replace(/:/g, '~');   /* yol/kutu/efsane kimlikleri kanonik (başta sıfır yok): 'y0472' ile 'y472' aynı adımın gemini iki kez verdirmesin. Firestore belge kimliği: ':' URL'de özel yöntem ayracı olabilir */
     let efsane = false, hedefKural = '';
-    if (d.tur === 'yol') { const m = /^y([0-9]{1,4})$/.exec(id); if (m) { idx = +m[1]; gem = yolGem(idx, d.t); } }
+    if (d.tur === 'yol') { const m = /^y(0|[1-9][0-9]{0,3})$/.exec(id); if (m) { idx = +m[1]; gem = idx >= (KUPA.yolAdimSayisi || 495) ? 0 : yolGem(idx, d.t); } }
     else if (d.tur === 'hedef') { if (id.length <= 64 && /^h_[a-z_]+(:[a-z0-9_]+){1,3}$/.test(id) && Object.hasOwn(KUPA.hedefGem || {}, id.slice(2))) { hedefKural = id.slice(2); gem = KUPA.hedefGem[hedefKural]; } }
-    else if (d.tur === 'efsane') { if (/^e[0-9]{1,9}$/.test(id)) { efsane = true; gem = 1; } }
-    else if (d.tur === 'kutu') { const m = /^k([0-9]{1,9})$/.exec(id), kb = Object.hasOwn(KUPA.kutuGem, d.boy) ? KUPA.kutuGem[d.boy] : null; if (m && kb) gem = kutuMiktar(uid, id, kb); }
+    else if (d.tur === 'efsane') { if (/^e(0|[1-9][0-9]{0,8})$/.test(id)) { efsane = true; gem = 1; } }
+    else if (d.tur === 'kutu') { const m = /^k(0|[1-9][0-9]{0,8})$/.exec(id), kb = Object.hasOwn(KUPA.kutuGem, d.boy) ? KUPA.kutuGem[d.boy] : null; if (m && kb) gem = kutuMiktar(uid, id, kb); }
     if (!(gem > 0)) return yanit(res, 400, { ok: false, durum: 'gecersiz' });
     try {
       if (hedefKural || efsane) { const eski = await belgeOku(`odul/${uid}_${odId}`); if (eski) { const w2 = await oku(uid); return yanit(res, 200, { ok: true, durum: 'zaten', miktar: eski.gem || 0, ...(efsane ? { oge: eski.oge || '' } : {}), ...cuzdanYanit(w2.c) }); } }   /* daha önce verilmiş: tavan/limit değil 'zaten' */
@@ -334,6 +344,23 @@ async function ogeEkle(uid, ogeler) {
   }
   return false;
 }
+/** Sunucu içi ödül (Büyük Tank eşikleri, g_birlikte.js): /g/cuzdan/odul ile aynı kayıt kalıbı — odul/<uid>_<odId> belgesi (exists:false) cüzdan yazımıyla
+ *  AYNI commit'te; gem gemGiris ile (iade borcu önce düşer) ve odulIzle ölçümüne girer; ogeSec(sahip) verilecek öğeyi seçer ('' = öğe yok), öğe sahip'e eklenir
+ *  (alim'e yazılmaz: iade kilidine girmez). Kimlik başına TEK sefer; seçilen öğe odul/ belgesinde saklanır. → { durum: 'verildi'|'zaten', gem, oge, cuzdanGem } */
+async function sunucuOdul(uid, odId, tur, id, { gem = 0, ogeSec = null, gemKosul = null, kosul = null } = {}) {   /* gemKosul(c): false → gem verilmez (öğe yine verilir), kayıtta gem 0; kosul(c): false → HİÇBİR ŞEY yazılmaz, { durum:'kosul' } (Büyük Tank hesap yaşı: sonra yeniden denenebilir) */
+  if (!(gem >= 0) || !/^[A-Za-z0-9_~-]{1,80}$/.test(odId)) throw new Error('gecersiz');
+  const zaten = async e => { const w0 = await oku(uid); return { durum: 'zaten', gem: e.gem || 0, oge: e.oge || '', cuzdanGem: w0.c.gem, t: +e.t || 0 }; };   /* t: ödülün verildiği an (Büyük Tank: kutu yalnız 10 dk içinde yeniden döner) */
+  const once = await belgeOku(`odul/${uid}_${odId}`); if (once) return zaten(once);
+  for (let deneme = 0; deneme < 3; deneme++) {
+    const w = await oku(uid); const c = klon(w.c); if (kosul && !kosul(c)) return { durum: 'kosul', gem: 0, oge: '', cuzdanGem: c.gem }; const simdi = Date.now(); const gemV = gem > 0 && (!gemKosul || gemKosul(c)) ? gem : 0; gem = gemV; if (!c.kt0) c.kt0 = simdi;
+    const oge = ogeSec ? String(ogeSec(c.sahip) || '') : ''; if (oge && !c.sahip.includes(oge)) c.sahip.push(oge);
+    if (gem > 0) gemGiris(c, gem);
+    const s = await yaz(uid, w, c, [{ yol: `odul/${uid}_${odId}`, alan: { uid, tur, id, gem, t: simdi, ...(oge ? { oge } : {}) } }]);
+    if (s === 'ok') { console.log(`[cuzdan] odul ${tur} ${id} +${gem} gem${oge ? ' +' + oge : ''} ${uid.slice(0, 8)}`); if (gem > 0) odulIzle(uid, tur, gem, simdi, KUPA.odulIzleme); return { durum: 'verildi', gem, oge, cuzdanGem: c.gem }; }
+    if (s === 'var') { const e = await belgeOku(`odul/${uid}_${odId}`); if (e) return zaten(e); }
+  }
+  throw new Error('odul cakisma');
+}
 /** Play iadesi / ters ibrazı sonrası gem geri alma (g_iade.js ve RTDN çağırır). iz = sha256(jeton) hex. → { durum: alindi | zaten | kayit_yok | urun_yok | cuzdan_yok, gem?, eksik? }
  *  Geri alınan yalnız satin/<iz>.verilen (gerçekten verilen gem dahil iade + yeni eklenen öğeler); verilen yoksa (eski kayıt) paket tablosu. Geri alınamayan gem borca yazılır; borcT = borca yol açan en eski iade edilmiş satın almanın zamanı (kilit buna bakar). */
 async function iadeUygula(iz, kayit = {}) {
@@ -374,4 +401,4 @@ async function iadeUygula(iz, kayit = {}) {
   }
   throw new Error('iade cakisma');
 }
-module.exports = { butunluk, odulIzle, _odulHiz: odulHiz, haftaMs, seriHesap, efsaneSec, EFSANE_ADAY, isoHafta, setGoc, kur, iadeUygula, gemGiris, yolGem, kimlikDogrula, kimlikDogrulaAyrinti, erisimJetonu, istat, ogeEkle, kutuMiktar, olcekle, coz, _bellek: bellek };
+module.exports = { butunluk, bagliHesapMi, sunucuOdul, odulIzle, _odulHiz: odulHiz, haftaMs, seriHesap, efsaneSec, EFSANE_ADAY, isoHafta, setGoc, kur, iadeUygula, gemGiris, yolGem, kimlikDogrula, kimlikDogrulaAyrinti, erisimJetonu, istat, ogeEkle, kutuMiktar, olcekle, coz, _bellek: bellek };

@@ -1,5 +1,5 @@
 {
- "_aciklama": "Kupa yolu gem ödülleri (sunucu doğrulaması; /g/cuzdan/odul). kupaYolu = godot/veri/ilerleme.json kupaYolu bloğunun KOPYASI (test_kupa.js eşitliği denetler); kutuGem = kutu gem düşüşünün izinli aralığı; gunlukKutuGem = kimlik başına günlük kutu gem tavanı; haftaSeri = haftalık yol gemisi (odul tur hafta) seri kademeleri (n = ardışık hafta sayısı, gem = o kademenin ödülü; seri 1 hafta atlanırsa bir kademe düşer); hedefGem = oyun hedefi gem ödülleri (tur hedef, id h_<kural>; ilerleme.json oyunHedefleri gem alanından üretilir; tek sefer, gunlukHedef günlük tavan); efsaneGun = kutudan efsane öğe (tur efsane) için iki ödül arası en az gün; yolTaban/yolGun ve yolUst{taban,gun} = erişilebilir adım üst sınırları (ilk istekten itibaren; ikisinden biri aşılırsa sinir); hedefGun = hedefin en erken verilebileceği hesap yaşı (gün); efsaneIlkGun = efsane için en az hesap yaşı (gün); odulIzleme{gun,gem} = yalnız ölçüm: kimlik başına gun günlük pencerede gem eşiği aşılınca günlüğe [odul] hizli yazılır (engel değil). kupaYoluEski = XP yarıya inmeden önceki (HEAD) tablo, birebir kopya: istek t=2 göndermeyen (güncellenmemiş) istemci bu tabloyla doğrulanır; t=2 gönderen yeni istemci kupaYolu ile. t yalnız 2 kabul edilir, başka değer eski tabloya düşer.",
+ "_aciklama": "Kupa yolu gem ödülleri (sunucu doğrulaması; /g/cuzdan/odul). yolAdimSayisi = geçerli yol adım sayısı ((ust-1)*adim; 100 seviye x 5 = 495), indeks >= bu ise gem yok; kupaYolu = godot/veri/ilerleme.json kupaYolu bloğunun KOPYASI (test_kupa.js eşitliği denetler); kutuGem = kutu gem düşüşünün izinli aralığı; gunlukKutuGem = kimlik başına günlük kutu gem tavanı; haftaSeri = haftalık yol gemisi (odul tur hafta) seri kademeleri (n = ardışık hafta sayısı, gem = o kademenin ödülü; seri 1 hafta atlanırsa bir kademe düşer); hedefGem = oyun hedefi gem ödülleri (tur hedef, id h_<kural>; ilerleme.json oyunHedefleri gem alanından üretilir; tek sefer, gunlukHedef günlük tavan); efsaneGun = kutudan efsane öğe (tur efsane) için iki ödül arası en az gün; yolTaban/yolGun ve yolUst{taban,gun} = erişilebilir adım üst sınırları (ilk istekten itibaren; ikisinden biri aşılırsa sinir); hedefGun = hedefin en erken verilebileceği hesap yaşı (gün); efsaneIlkGun = efsane için en az hesap yaşı (gün); odulIzleme{gun,gem} = yalnız ölçüm: kimlik başına gun günlük pencerede gem eşiği aşılınca günlüğe [odul] hizli yazılır (engel değil). kupaYoluEski = XP yarıya inmeden önceki (HEAD) tablo, birebir kopya: istek t=2 göndermeyen (güncellenmemiş) istemci bu tabloyla doğrulanır; t=2 gönderen yeni istemci kupaYolu ile. t yalnız 2 kabul edilir, başka değer eski tabloya düşer.",
  "kupaYolu": {
   "adim": 5,
   "coinArtis": 0.03,
@@ -522,14 +522,6 @@
   {
    "n": 6,
    "gem": 8
-  },
-  {
-   "n": 26,
-   "gem": 12
-  },
-  {
-   "n": 52,
-   "gem": 15
   }
  ],
  "hedefGem": {
@@ -581,6 +573,7 @@
  },
  "efsaneIlkGun": 30,
  "efsaneGun": 30,
+ "yolAdimSayisi": 495,
  "yolTaban": 40,
  "yolGun": 12,
  "yolUst": {

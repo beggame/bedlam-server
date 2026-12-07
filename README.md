@@ -20,6 +20,7 @@ Tek Node.js süreci, tek port. Maç trafiği sunucudan **geçmez** (WebRTC, gere
 | `POST /g/play-bildirim?anahtar=` | Play RTDN (Pub/Sub push): voidedPurchaseNotification → yalnız voidedpurchases taramasını tetikler (içerik kullanılmaz; en çok dakikada bir, `IADE_RTDN_ARALIK_MS`); oneTimeProductNotification → log. Geçerli istekte hep 200 (yanlış anahtar 403, anahtar tanımsız 404) |
 | `GET /g/ekonomi` | dukkan.json genel alt kümesi (coin, reklam, hediye, tur, kasma, coinFiyat, acikDalga; gem fiyatı ve kupaYolu YOK). `Cache-Control: public, max-age=300` + ETag/304 |
 | `GET /g/ayar` | artık `t` (sunucu saati, ms) da döner |
+| `POST /g/birlikte` (+ `/katki` `/odul`) | HEP BİRLİKTE Büyük Tank (`g_birlikte.js`, ayar `birlikte.json`; yanıt şeması dosya başında): süresiz ortak tank, sıralı id, T = 60 × R_iyi, bot günde T/30 saat saat (gerçek 0 → 30. gün). Katkı: maç 1 + galibiyet 1 + doğrulanmış çevrimiçi 1, özel oda ×2; doğrulama = server.js'in `macKaydet` ile sinyal jetonuna yazdığı tek hak (özel oda kilidi, hızlı arama insan odası, dereceli); doğrulanamayan puan günde ≤ 40, `mid` tek sefer, 90 sn aralık. Genel tanka hesap başına günde 25, güvenilir hesap (48 sa / anonim değil), IP 150/gün + 200/hafta, saatlik fren. Ödül (tank dolunca, kişisel katkı): 10 kutu, 40 +5 gem (≥ 7 gün), 80 kutu, 150 tank kostümü (≥ 14 gün, bağlı hesap) ya da yedek kutu; `g_cuzdan.sunucuOdul`, `odul/<uid>_bt<id>_<esik>`; 7 gün son çağrı, 14 gün ödül süresi, en çok 2 bekleyen tank. Depo `tank/genel`, `tank/<id>` (increment `g`), `tank_oy/<uid>`, `tank_oy/<uid>_<id>`; dolma tek ön koşullu commit. Test: `node test_birlikte.js` |
 
 /yukle sonrası sunucu Play'e `consume` (tüketilir) / `acknowledge` (kalıcı) gönderir (hata yanıtı bozmaz; `/stats` cuzdan.onay / onayHata). Testler: `node test_odeme.js` (+ test_cuzdan, test_iade, test_kupa).
 
@@ -51,10 +52,15 @@ Tek Node.js süreci, tek port. Maç trafiği sunucudan **geçmez** (WebRTC, gere
 | `WS_IP_EN_COK` | IP başına eşzamanlı ws bağlantısı (/mm + /g/sig toplam), varsayılan 32 (mobil operatörler çok oyuncuyu tek IP'de toplar) |
 | `WS_PONG_MAC_MS`, `WS_PONG_LOBI_MS` | pong gelmeyen bağlantıyı kesme süresi: başlamış maçta 10000, lobide/kuyrukta 120000 (arka plana alınan uygulama atılmaz) |
 | `CUZDAN_UID_DK`, `CUZDAN_IP_DK` | cüzdan yazma uçları (yukle/harca/odul) dakika sınırı: uid 20, IP 60 |
+| `BUTUNLUK_PAKET`, `BUTUNLUK_GUNLUK`, `BUTUNLUK_KAPALI` | Play Integrity yalnız ölçüm (`g_butunluk.js`, `/g/cuzdan/odul` "bt" jetonu; ödülü etkilemez): çözülecek paket adı (varsayılan com.beg.bedlam), UTC gün başına çözme üst sınırı (8000), `1` = tamamen kapalı |
 | `CUZDAN_OKU_UID_DK`, `CUZDAN_OKU_IP_DK` | cüzdan OKUMA ucu (`POST /g/cuzdan`) dakika sınırı: uid 60, IP 600 (aşılırsa 429) |
 | `PLAY_BILDIRIM_ANAHTAR` | Play RTDN ucu `POST /g/play-bildirim?anahtar=...` gizli anahtarı (sabit zamanlı karşılaştırma). Tanımsızsa uç 404. Pub/Sub push abonelik adresi: `https://<sunucu>/g/play-bildirim?anahtar=<anahtar>` |
 | `PLAY_BILDIRIM_IP_DK` | RTDN ucu IP başına dakika sınırı, varsayılan 300 |
 | `IADE_TARAMA_DK` | Play voidedpurchases tarama aralığı (dakika), varsayılan 60 (eski `IADE_TARA_SAAT` saat olarak hâlâ okunur). Tembel tarama: uyuyan sunucuda zamanlayıcı kaçarsa gelen herhangi bir HTTP isteği, son taramadan bu kadar dk geçtiyse taramayı arka planda tetikler (isteği bekletmez; `PLAY_SERVIS_JSON` yoksa no-op). RTDN anlık yol, tarama güvenlik ağı |
+| `BIRLIKTE_KAPALI` | `1` → /g/birlikte uçları 503 (acil kapatma) |
+| `BIRLIKTE_ILK_RIYI` | Büyük Tank 1 için günlük gerçek katkı tahmini R_iyi (T = 60 × R_iyi), varsayılan `birlikte.json tank.ilkRiyi` (150) |
+| `BIRLIKTE_GUN_MAC`, `BIRLIKTE_ARALIK_SN` | hesap başına günlük katkı tavanı (20) ve iki katkı arası en az süre (90 sn) |
+| `BIRLIKTE_YAZ_DK`, `BIRLIKTE_KATKI_DK`, `BIRLIKTE_ODUL_DK` | toplu Firestore yazım aralığı (10 dk); hesap başına dakikada en çok katkı (6) / ödül (10) isteği; `BIRLIKTE_IP_DK` IP başına dakikada istek (120) |
 | `EKONOMI_IP_DK` | `GET /g/ekonomi` IP başına dakika sınırı, varsayılan 30 |
 | `RENDER` / `NODE_ENV=production` | (Render kendisi koyar) Bu ortamda `SAHTE_SATIN`, `SAHTE_CUZDAN` ya da `LIG_SART_ATLA` = `1` ise sunucu açık hata yazıp çıkış koduyla (1) kapanır (`uretim_kontrol.js`). `GERCEK_SATIN` bu kontrole dahil değildir |
 

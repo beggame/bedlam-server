@@ -456,6 +456,8 @@ function gBaslat(oda, tur, ek = {}) {
 function gOdadanCik(ws) {
   const oda = ws._goda; if (!oda) return;
   const kurucuydu = oda.uyeler[0] === ws;
+  /* Büyük Tank: maç sonu = hızlı arama/dereceli odadan ilk ayrılış; özel odada kurucu çıktı ya da oda tek kişiye düşüyor. Diğer ayrılan üye hak almaz (g_birlikte.js) */
+  if (!oda.ozel || kurucuydu || oda.uyeler.length <= 2) gBirlikte.macBitir(oda); else gBirlikte.macAyril(oda, ws._jeton);
   oda.uyeler = oda.uyeler.filter(w => w !== ws); ws._goda = null;
   if (oda.ozel) {
     // pv 4 özel oda: kurucu dışında biri çıkarsa oda açık kalır (maçtaysa kalanlar onu eler, maç sürer; lobideyse yuvası boşalır).
@@ -476,6 +478,8 @@ function gOdadanCik(ws) {
 function gOdaKadro(oda) {
   oda.uyeler.forEach((w, i) => gSend(w, { t: 'esles', oyuncu: i, kod: oda.kod, tohum: oda.tohum, harita: oda.harita, kadro: gKadro(oda.uyeler), tur: 'oda', kurucu: oda.uyeler[0]._gid }));
 }
+/* Büyük Tank: hızlı aramada (bot:1, 1v1) bekleyip kuyruktan iptal/kopma ile çıkan → istemci gizli rakibe geçmiş olabilir (g_birlikte.gizliKuyruk). */
+function gGizliCikis(ws) { const e = gKuyruk.find(x => x.ws === ws); if (e && e.bot && (e.kisi || 2) <= 2 && ws._jeton) gBirlikte.gizliKuyruk(ws._jeton, Date.now() - e.t0); }
 function gKuyruktanCik(ws) { const n = gKuyruk.length; gKuyruk = gKuyruk.filter(e => e.ws !== ws); return gKuyruk.length !== n; }
 /** K4 (pv değişmez): hızlı eşleşme isteği isteğe bağlı kisi (2|3|4) + takim ('tek'|'2v2', yalnız 4 kişide); alan yoksa 2 / 'tek' (eski istemci). */
 function gKuyrukKalip(d) {
@@ -514,6 +518,7 @@ function gKuyrukOdasi(grup) {
   const kural = KURAL.sec(kurallarCfg, mod, grup.map(e => e.kurallar), Date.now(), Math.random);   /* FARKLI KURALLAR: gruptaki herkes açıksa ağırlıklı (can 3, diğerleri 1); tırmanmada kural yok */
   stats.kural[kural] = (stats.kural[kural] || 0) + 1;
   gBaslat(oda, 'ara', { ...(grup[0].kisi > 2 ? { kisi: grup[0].kisi, takim: grup[0].takim } : {}), ...(kural !== 'can' ? { kural } : {}), ...(mod !== 'classic' ? { mod } : {}) });
+  if (oda.uyeler.length >= 2) gBirlikte.macBasla(oda, oda.uyeler.map(w => w._jeton), 'cevrimici');   /* Büyük Tank: sunucunun kurduğu insan odası; hak odadan ilk ayrılışta (≥ 60 sn, iki farklı bağlı uid; g_birlikte.js) */
 }
 function gEslestir() {
   const now = Date.now();
@@ -544,7 +549,7 @@ setInterval(guvenli('sessiz', () => {   /* yalnız başlamış, başka üyesi ol
   for (const ws of gwss.clients) if (ws._goda && ws._goda.basladi && ws._goda.uyeler.length > 1 && ws._jeton && !ws._bitti && t - ws._sonT > G_SESSIZ_MS) { console.log(`[g] sessiz soket (${t - ws._sonT} ms): üye ${ws._gid} oda ${ws._goda.kod}`); ws.terminate(); }
 }), 1000);
 // Faz 7.6 dereceli lig (K2): ayrı kuyruk, puan/sonuç sunucuda (g_lig.js)
-const gLig = require('./g_lig').kur(app, { gonder: gSend, uyumlu: gUyumlu, odaBaslat: (a, b, ek) => { const kod = makeCode(); const oda = { kod, uyeler: [a, b], basladi: false }; gOdalar.set(kod, oda); a._goda = oda; b._goda = oda; gBaslat(oda, 'dereceli', ek); } });
+const gLig = require('./g_lig').kur(app, { gonder: gSend, uyumlu: gUyumlu, odaBaslat: (a, b, ek) => { const kod = makeCode(); const oda = { kod, uyeler: [a, b], basladi: false, dereceli: true }; gOdalar.set(kod, oda); a._goda = oda; b._goda = oda; gBaslat(oda, 'dereceli', ek); gBirlikte.macBasla(oda, [a._jeton, b._jeton], 'cevrimici'); } });
 
 gwss.on('connection', ws => {
   ws._gid = gId++; ws._ad = 'Oyuncu'; ws._goda = null; ws._hello = false; ws._sonT = Date.now(); ws._sonPong = Date.now();
@@ -596,7 +601,14 @@ gwss.on('connection', ws => {
       gOdaKadro(oda);
     } else if (d.t === 'kilit') {
       const oda = ws._goda; if (!oda || !oda.ozel || oda.uyeler[0] !== ws) return;   /* yalnız kurucu */
-      oda.basladi = !!d.oyunda;
+      const oncekiOyunda = oda.basladi; oda.basladi = !!d.oyunda;
+      /* Büyük Tank: kilit 0 → 1 maç başı, 1 → 0 maç sonu; hak YALNIZ sonda (≥ 60 sn ve odada iki farklı bağlı uid; her uid'e kendi jetonuyla; özel ×2; g_birlikte.js) */
+      if (!oncekiOyunda && d.oyunda && oda.uyeler.length >= 2) gBirlikte.macBasla(oda, oda.uyeler.map(w => w._jeton), 'ozel');
+      else if (oncekiOyunda && !d.oyunda) gBirlikte.macBitir(oda);
+    } else if (d.t === 'rovans_mac') {
+      /* Büyük Tank: hızlı arama rövanşı başladı (istemci MacaGec, eşleşmenin 2.+ maçı). Tüm üyeler 10 sn içinde bildirirse önceki maç (≥ 60 sn) hak yazar, yeni maç başlar (g_birlikte.macYenile) */
+      const oda = ws._goda; if (!oda || oda.ozel || oda.dereceli || !oda.uyeler.includes(ws) || oda.uyeler.length < 2) return;
+      gBirlikte.macYenile(oda, oda.uyeler.map(w => w._jeton), ws._jeton);
     } else if (d.t === 'ara' && d.dereceli) {
       gKuyruktanCik(ws); gOdadanCik(ws); gLig.araIstek(ws, d);
     } else if (d.t === 'ara') {
@@ -604,6 +616,7 @@ gwss.on('connection', ws => {
       gKuyruk.push({ ...gKuyrukKalip(d), ws, bolge: Number.isFinite(+d.bolge) ? Math.max(-12, Math.min(14, +d.bolge)) : 0, rtt: +d.rtt || ws._rtt || 999, bot: !!d.bot, t0: Date.now() });
       gKuyrukYayin(); gEslestir();
     } else if (d.t === 'iptal') {
+      gGizliCikis(ws);
       if (gKuyruktanCik(ws)) gKuyrukYayin(); gLig.cik(ws);
       gSend(ws, { t: 'iptal_ok' });
     } else if (d.t === 'sdp' || d.t === 'ice' || d.t === 'yeniden') {
@@ -625,7 +638,7 @@ gwss.on('connection', ws => {
   } catch (e) { console.log('[HATA] /g/sig mesaj', e && e.stack || e); } });
   const bye = () => {
     if (ws._bitti) return; ws._bitti = true;   /* error + close iki kez çağırır */
-    clearInterval(ws._rttT); if (gKuyruktanCik(ws)) gKuyrukYayin();
+    clearInterval(ws._rttT); gGizliCikis(ws); if (gKuyruktanCik(ws)) gKuyrukYayin();
     if (ws._devredildi) return;   /* kimliği yeni sokete geçti */
     if (ws._goda && ws._jeton) {   /* pv 5: odadaki üye askıya (yuvası durur); süre dolarsa ayrılır */
       console.log(`[g] askida: üye ${ws._gid} oda ${ws._goda.kod}`);
@@ -656,6 +669,7 @@ require('./g_iade').bildirimKur(app);   // Play RTDN (Pub/Sub push) /g/play-bild
 require('./g_ekonomi').kur(app);   // GET /g/ekonomi (dükkân ekonomi sayıları, gem fiyatı yok)
 const gSosyal = require('./g_sosyal').kur(app);   // Faz 7.8 /g/rapor v1
 const gCokme = require('./g_cokme').kur(app);   // Adım 11 /g/cokme çökme raporu
+const gBirlikte = require('./g_birlikte').kur(app, { jetonVar: j => gJeton.has(j) });   // HEP BİRLİKTE Büyük Tank (/g/birlikte v1; süresiz ortak tank)
 
 app.get('/kural', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(KURAL.bugunKural(kurallarCfg, Date.now())); });
 
@@ -663,7 +677,7 @@ app.get('/stats', (req, res) => {
   statDay();
   res.set('Cache-Control', 'no-store');
   res.json({
-    godot: { online: gwss.clients.size, kuyruk: gKuyruk.length, odalar: gOdalar.size, ...gStats, minPv: MIN_PV_GODOT, magaza: gMagaza.istat, hesap: gHesap.istat, cuzdan: gCuzdan.istat, butunluk: require('./g_cuzdan').butunluk.istat, iade: gIade.istat, sosyal: gSosyal.istat, lig: gLig.istat, cokme: gCokme.istat, sos: gSos.istat() },
+    godot: { online: gwss.clients.size, kuyruk: gKuyruk.length, odalar: gOdalar.size, ...gStats, minPv: MIN_PV_GODOT, magaza: gMagaza.istat, hesap: gHesap.istat, cuzdan: gCuzdan.istat, butunluk: require('./g_cuzdan').butunluk.istat, iade: gIade.istat, sosyal: gSosyal.istat, lig: gLig.istat, cokme: gCokme.istat, birlikte: gBirlikte.istat, sos: gSos.istat() },
     online: wss.clients.size, queue: queue.length, rooms: rooms.size,
     today: stats.day, matches: stats.matches, kural: stats.kural, botFills: stats.botFills, peakOnline: stats.peakOnline,
     ice: turnMode(), iceIssued: stats.iceIssued, iceDayCap: ICE_DAY_CAP, turn30dGB: guard.gb, turnCapGB: TURN_MONTH_CAP_GB, turnBlocked: guard.blocked, guardErr: guard.err, yakalanmayan, uptime: Math.round(process.uptime())

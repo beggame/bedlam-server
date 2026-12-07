@@ -34,10 +34,14 @@ async function uidBelgeleri(H, koleksiyon, uid, alan = 'uid') {
   if (!r.ok) throw new Error(koleksiyon + ' sorgu ' + r.status);
   return (await r.json()).filter(e => e.document).map(e => e.document.name);
 }
-/** Hesap verisi: cuzdan/lig doğrudan, odul/<uid>_* sorguyla silinir; satin/* ve iade/* belgeleri KALIR (jeton tekrar kullanımını engeller) ama uid alanı kaldırılır (anonim). */
+/** Hesap verisi: cuzdan/lig doğrudan, tank_oy (uid alanı) ve odul/<uid>_* sorguyla silinir; satin/* ve iade/* belgeleri KALIR (jeton tekrar kullanımını engeller) ama uid alanı kaldırılır (anonim). */
 async function hesapVerisiTemizle(H, uid) {
   const sil = async ad => { const s = await fetch(ad.startsWith('http') ? ad : `${FS}/${ad}`, { method: 'DELETE', headers: H }); if (!s.ok && s.status !== 404) throw new Error(ad.split('/').slice(-2).join('/') + ' ' + s.status); };
   await sil(`cuzdan/${uid}`); await sil(`lig/${uid}`);
+  /* Büyük Tank: tank_oy/<uid> ve tank_oy/<uid>_<id> (uid alanı) sorguyla silinir; bellekten önce ve sonra düşer (araya giren istek geri yaratmasın; uid ~2 sa reddedilir) */
+  require('./g_birlikte').unut(uid);
+  for (let tur = 0; tur < 20; tur++) { const l = await uidBelgeleri(H, 'tank_oy', uid); if (!l.length) break; for (const ad of l) await sil('https://firestore.googleapis.com/v1/' + ad); }
+  require('./g_birlikte').unut(uid);
   for (let tur = 0; tur < 20; tur++) { const l = await uidBelgeleri(H, 'odul', uid); if (!l.length) break; for (const ad of l) await sil('https://firestore.googleapis.com/v1/' + ad); }
   /* satin/iade: uid kaldırılır. satin.ilkUid (gemi alan hesap) BOŞ dizgeye çekilir, silinmez: alan yoksa iadeUygula uid'ye düşerdi; boş = silinmiş hesap → cuzdan_yok */
   for (const [k, alan] of [['satin', 'uid'], ['iade', 'uid'], ['satin', 'ilkUid']]) {

@@ -10,7 +10,7 @@
 //        → iki bildirim gelene dek en çok sonucBeklemeSn bekler (uzun yoklama) → { v:1, ok, durum: sayildi|sayilmadi|..., puan, degisim, lig }
 //        Kural: iki taraf aynı kazanan + ortak tiklerde aynı hash → Elo; çelişki → yazılmaz; tek bildirim + maç sırasında kopma görüldü → kopan kaybeder.
 //   POST /g/lig   { v:1, kimlik, tablo? } → { v:1, ok, ben:{puan, lig, mac, galibiyet, gecici, cezaBitis, enYuksekLig}, sezon:{id, bitis}, tablo?:[ilk 50] }
-// Sezon: saatte bir kontrol; bitiş geçtiyse her oyuncuya ulaştığı en yüksek ligin ödülü (g_cuzdan.ogeEkle) + puan yumuşak sıfırlama.
+// Sezon: saatte bir kontrol; YALNIZ lig.json sezon.otomatikKapanis === true ise (alan yoksa kapanmaz) ve bitiş geçtiyse her oyuncuya ulaştığı en yüksek ligin ödülü (g_cuzdan.ogeEkle) + puan yumuşak sıfırlama.
 // ============================================================================
 'use strict';
 const crypto = require('crypto'), fs = require('fs'), path = require('path'), express = require('express');
@@ -209,6 +209,7 @@ function kur(app, s) {   // s: { gonder(ws, o), uyumlu(a, b), odaBaslat(wsA, wsB
 
 /** Sezon kapanışı (bitiş geçtiyse, bir kez): en yüksek ligin ödülü sunucu envanterine, puan yumuşak sıfırlama. Dönüş: işlenen oyuncu sayısı. */
 async function sezonKapat(simdi = Date.now()) {
+  if (LIG.sezon.otomatikKapanis !== true) return 0;
   if (simdi < Date.parse(LIG.sezon.bitis + 'T23:59:59Z')) return 0;
   const uidler = sahte() ? [...bellek.keys()] : (await (await fetch(`${FS}:runQuery`, { method: 'POST', headers: { Authorization: 'Bearer ' + await jeton(), 'Content-Type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'lig' }], where: { fieldFilter: { field: { fieldPath: 'sezon' }, op: 'EQUAL', value: { stringValue: LIG.sezon.id } } }, limit: 1000 } }) })).json()).filter(e => e.document).map(e => e.document.name.split('/').pop());
   let n = 0;

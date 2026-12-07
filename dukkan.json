@@ -1,6 +1,6 @@
 {
  "_aciklama": "Faz 7.7 dükkân ve ekonomi (godot/EKONOMI.md). coin: oynayarak (yerel profil) ve dükkândaki ödüllü reklamdan (reklamOdul: reklam başına coin, günde en çok gunluk kez; kozmetik/gem vermez); gem: gerçek para test ürünü + nadir ödül, bakiye SUNUCUDA (sunucu/g_cuzdan.js; bu dosyanın kopyası sunucu/dukkan.json). Güç veren ürün yok; ücretli paketteki kutunun oranları ORANLAR penceresinde.",
- "surum": 4,
+ "surum": 5,
  "coin": {
   "mac": 12,
   "galibiyet": 18,
@@ -24,25 +24,44 @@
  },
  "reklamOdul": {
   "coin": 60,
-  "gunluk": 5
+  "gunluk": 50
  },
  "reklamKat": {
-  "gunluk": 20,
+  "gunluk": 200,
   "enAz": 30,
   "enCok": 100
  },
+ "kira": {
+  "dakika": 10,
+  "gunluk": 1
+ },
  "gunlukSayi": 5,
+ "akis": {
+  "reklam": {
+   "ilkMac": 2,
+   "arayaMac": 3,
+   "yeniMac": 3,
+   "yeniDk": 10,
+   "acilisDk": 3,
+   "aradaDk": 5
+  },
+  "eslesme": {
+   "p": 0.85,
+   "a": 8,
+   "b": 12
+  }
+ },
  "turSeviye": {
-  "zafer": 9,
-  "plaka": 12,
+  "zafer": 4,
+  "plaka": 3,
   "cikartma": 15,
   "dogma": 17,
   "iz": 20,
-  "gg": 23,
+  "gg": 6,
   "aura": 26
  },
  "turAdim": {
-  "zafer": 8,
+  "zafer": 4,
   "plaka": 3,
   "cikartma": 2,
   "dogma": 2,
@@ -238,7 +257,7 @@
    "gem": 20
   },
   "plaka_altin": {
-   "coin": 3000,
+   "coin": 1500,
    "gem": 20
   },
   "plaka_buz": {
@@ -579,7 +598,7 @@
    "gem": 20
   },
   "gg_tuz": {
-   "coin": 3000,
+   "coin": 1500,
    "gem": 20
   },
   "gg_bebek": {
@@ -912,7 +931,7 @@
    "gem": 20
   },
   "cik_kizgin": {
-   "coin": 800,
+   "coin": 400,
    "gem": 5
   },
   "cik_palyaco": {
@@ -920,11 +939,11 @@
    "gem": 10
   },
   "cik_bas_yukari": {
-   "coin": 800,
+   "coin": 400,
    "gem": 5
   },
   "cik_saskin": {
-   "coin": 800,
+   "coin": 400,
    "gem": 5
   },
   "cik_goz_devir": {
@@ -936,7 +955,7 @@
    "gem": 10
   },
   "cik_uyku": {
-   "coin": 800,
+   "coin": 400,
    "gem": 5
   },
   "cik_l": {
@@ -948,7 +967,7 @@
    "gem": 10
   },
   "cik_misir": {
-   "coin": 800,
+   "coin": 400,
    "gem": 5
   },
   "cik_patlayan_kafa": {
