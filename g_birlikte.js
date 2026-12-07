@@ -54,10 +54,11 @@
 //   eski tank (durum doldu) + yeni tank (exists:false). Ön koşul tutmazsa başka örnek doldurmuştur → yeniden yüklenir (istat.dolmaYaris).
 //   Hesap silme: g_hesap.js tank_oy (uid alanı) ve odul belgelerini siler; unut() bellekten düşer, uid ~2 sa reddedilir.
 //   Kirli kayıtlar BIRLIKTE_YAZ_DK'da bir toplu yazılır; katkısı olmayan oyuncuya belge yazılmaz. SAHTE_CUZDAN=1: bellek deposu (yalnız yerel).
-// Ortam: BIRLIKTE_KAPALI=1 (uçlar 503), BIRLIKTE_ILK_RIYI, BIRLIKTE_ARALIK_SN (90), BIRLIKTE_YAZ_DK (10), BIRLIKTE_KATKI_DK / BIRLIKTE_ODUL_DK / BIRLIKTE_OKU_DK (6 / 10 / 20), BIRLIKTE_IP_DK (120).
+// Yapımcı özeti: GET /g/birlikte/yapimci?anahtar=<YAPIMCI_ANAHTAR> (ya da X-Yapimci-Anahtar başlığı; ≥ 32 rastgele karakter önerilir) → gerçek (botsuz) katkı, bot payı, saatlik geçmiş (anahtar yok/yanlış → 404). EP 2026-12-08.
+// Ortam: BIRLIKTE_KAPALI=1 (uçlar 503), YAPIMCI_ANAHTAR (yapımcı özeti; yoksa uç kapalı), BIRLIKTE_ILK_RIYI, BIRLIKTE_ARALIK_SN (90), BIRLIKTE_YAZ_DK (10), BIRLIKTE_KATKI_DK / BIRLIKTE_ODUL_DK / BIRLIKTE_OKU_DK (6 / 10 / 20), BIRLIKTE_IP_DK (120).
 // ============================================================================
 'use strict';
-const express = require('express'), fs = require('fs'), path = require('path');
+const express = require('express'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { hizAsildi } = require('./g_magaza');
 const cuzdan = require('./g_cuzdan');
 
@@ -147,6 +148,7 @@ async function topluYaz(yazimlar) {
 let tk = null, gn = null, yukleniyor = null, kapaniyor = false;
 const eskiFark = new Map();   /* dolmuş tanka yazılmamış gerçek artış: id → n */
 const oyuncu = new Map(), kirli = new Set(), ipSay = new Map(), silinen = new Map();
+let saatGecmis = [];   /* yapımcı özeti: kapanan saatlerin genel tanka giren gerçek katkısı [{ saat, n }] (bellekte, ≤ 72; yeniden başlayınca sıfırlanır) */
 /** Sıra kuyruğu: toplu yazım ve dolma aynı anda çalışmaz (yolda olan artış iki kez sayılmaz). */
 let zincir = Promise.resolve();
 const sira = f => { const p = zincir.then(f, f); zincir = p.catch(() => {}); return p; };
@@ -341,7 +343,7 @@ function genelePuan(t, u, ip, puan, bagli, simdi) {
   const ik = ip + '|' + gun, ipn = ipSay.get(ik) || 0, ipk = Math.min(n, Math.max(0, AYAR.ipGun - ipn)); if (ipk < n) istat.ipTavan++; n = ipk;
   const hk = ip + '#' + hf, iph = ipSay.get(hk) || 0, iphk = Math.min(n, Math.max(0, AYAR.ipHafta - iph)); if (iphk < n) istat.ipTavan++; n = iphk;
   /* saatlik adil pay: hesap başına saatlik genel sınırın en çok saatlikHesapPay'i (küresel ilk-gelen yok: bir hesap kotayı tüketip diğerlerini kesemez) */
-  const saat = new Date(simdi).toISOString().slice(0, 13); if (t.saat !== saat) { t.saat = saat; t.saatArtis = 0; } if (u.hs !== saat) { u.hs = saat; u.hn = 0; }
+  const saat = new Date(simdi).toISOString().slice(0, 13); if (t.saat !== saat) { if (t.saat && t.saatArtis > 0) saatGecmis = [...saatGecmis, { saat: t.saat, n: t.saatArtis }].slice(-72); t.saat = saat; t.saatArtis = 0; } if (u.hs !== saat) { u.hs = saat; u.hn = 0; }
   const sinir = Math.max(1, Math.floor(t.T / AYAR.hedefCarpan * AYAR.saatlikRiyi)), pay = Math.max(1, Math.floor(sinir * AYAR.saatlikHesapPay));
   const sk = Math.min(n, Math.max(0, pay - u.hn)); if (sk < n) istat.saatlikPay++; n = sk;
   if (n > 0 && t.saatArtis + n > sinir) { if (t.anomaliSaat !== saat) { t.anomaliSaat = saat; console.log(`[birlikte] ANOMALİ: ${saat} saatinde genel artış ${sinir} üstünde (engellenmez; izleme)`); } istat.anomali++; }
@@ -362,6 +364,24 @@ function durumYanit(u, simdi, bagli) {
     isaret: u.rz.slice(-20), bagli: !!bagli, hesapGun: u.ilk ? Math.floor((simdi - u.ilk) / GUN) : 0, t: simdi };
 }
 
+/** Yapımcı özeti: açık tankın gerçek (botsuz, genel filtrelerden geçmiş) katkısı ile bot dolumu ayrı; son saat ve saatlik geçmiş; dolan tankların gerçek payı; sayaçlar. */
+function yapimciOzet(simdi) {
+  const yuz = (a, b) => b > 0 ? Math.round(a / b * 1000) / 10 : 0;
+  let tank = null;
+  if (tk) {
+    const g = gercek(tk), b = botAnlik(tk, simdi), top = toplam(tk, simdi), bEt = Math.max(0, top - g);
+    tank = { id: tk.id, hedef: tk.T, kostum: tk.kostum, acilis: new Date(tk.acilis).toISOString(), gun: Math.round((simdi - tk.acilis) / GUN * 100) / 100,
+      gercek: g, bot: bEt, botHam: b, toplam: top, yuzde: yuz(top, tk.T), gercekPay: yuz(g, top), gercekHedefPay: yuz(g, tk.T),
+      sonSaat: tk.saat === new Date(simdi).toISOString().slice(0, 13) ? tk.saatArtis : 0, saatlikSinir: Math.max(1, Math.floor(tk.T / AYAR.hedefCarpan * AYAR.saatlikRiyi)) };
+  }
+  const I = istat, son24 = saatGecmis.filter(h => simdi - Date.parse(h.saat + ':00:00Z') <= 24 * SAAT).reduce((x, h) => x + h.n, 0) + (tank ? tank.sonSaat : 0);
+  return { v: 1, ok: true, t: new Date(simdi).toISOString(), tank, son24Saat: son24, saatlik: saatGecmis.slice(-48),
+    oncekiTanklar: gn && Array.isArray(gn.son) ? gn.son.filter(x => !tk || x.id !== tk.id).map(x => ({ id: x.id, hedef: x.T, kostum: x.kostum, gercek: x.gercek, gercekPay: x.gercek != null ? yuz(x.gercek, x.T) : null, acilis: x.acilis ? new Date(x.acilis).toISOString() : null, dolma: x.dolma ? new Date(x.dolma).toISOString() : null })) : [],
+    bellekteOyuncu: oyuncu.size,
+    sayac: { katki: I.katki, dogrulanmis: I.dogrulanmis, cevrimici: I.cevrimici, ozel: I.ozel, gizli: I.gizli, rovans: I.rovans, sahteCevrimici: I.sahteCevrimici, tavan: I.tavan,
+      guvensiz: I.guvensiz, hesapTavan: I.hesapTavan, ipTavan: I.ipTavan, saatlikPay: I.saatlikPay, odul: I.odul, gem: I.gem, kostum: I.kostum, esikGecen: I.esikGecen, tankDoldu: I.tankDoldu },
+    not: 'gercek = genel tanka giren botsuz katkı (güven, hesap/IP tavanı ve saatlik pay filtrelerinden sonra). Sayaçlar ve saatlik geçmiş sunucu yeniden başlayınca sıfırlanır; gercek kalıcıdır (Firestore).' };
+}
 function kur(app, secenek = {}) {
   const saat = secenek.simdi || (() => Date.now());
   app.use('/g/birlikte', express.json({ limit: '4kb' }));
@@ -382,6 +402,16 @@ function kur(app, secenek = {}) {
     const o = await ortak(req, res, 'oku', AYAR.okuDk); if (!o) return; istat.durum++;
     try { const simdi = saat(); await genelAl(simdi); await bonusCoz(simdi); const u = await oyAl(o.uid); await hazirla(o.uid, u, simdi); yanit(res, 200, { ok: true, ...durumYanit(u, simdi, o.bagli) }); }
     catch (e) { console.log('[birlikte] durum hata', e.message); yanit(res, 502, { ok: false, durum: 'hata' }); }
+  });
+  /* Yapımcı özeti (yalnız YAPIMCI_ANAHTAR ile; oyuncu verisi yok, yalnız toplamlar). Anahtar yoksa/yanlışsa 404: uç var olduğu bile belli olmaz. */
+  app.get('/g/birlikte/yapimci', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (hizAsildi(req.ip || '', 30, 'birlikte-yapimci')) return res.status(429).end();   /* önce: yanlış denemeler de sayılır (tahmin yavaşlar) */
+    const a = process.env.YAPIMCI_ANAHTAR || '', h = req.get('x-yapimci-anahtar'), q = typeof h === 'string' && h ? h : typeof req.query.anahtar === 'string' ? req.query.anahtar : '';
+    const ozet = x => crypto.createHash('sha256').update(String(x), 'utf8').digest();   /* özet üzerinde sabit süreli karşılaştırma: uzunluk sızmaz, hata yolu yok */
+    if (a.length < 16 || !q || !crypto.timingSafeEqual(ozet(q), ozet(a))) return res.status(404).end();
+    try { const simdi = saat(); await genelAl(simdi); res.json(yapimciOzet(simdi)); }
+    catch (e) { console.log('[birlikte] yapımcı özeti hata', e.message); res.status(502).json({ v: 1, ok: false }); }
   });
   /* sinyal jetonu → uid (maç doğrulaması bitişte iki farklı bağlı uid ister) */
   app.post('/g/birlikte/bagla', async (req, res) => {
