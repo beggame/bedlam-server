@@ -68,7 +68,7 @@ const VERI = JSON.parse(fs.readFileSync(path.join(__dirname, 'birlikte.json'), '
 const TK = VERI.tank || {}, F = VERI.filtre || {}, KS = VERI.kisisel || {};
 const ESIKLER = [...VERI.esikler].sort((a, b) => a.puan - b.puan), ESIK_PUAN = ESIKLER.map(e => e.puan);
 const AYAR = {
-  puan: VERI.puan, offlineGun: KS.offlineGun ?? 40, dogrulanmisGun: KS.dogrulanmisGun ?? 0, aralikSn: Number(process.env.BIRLIKTE_ARALIK_SN ?? KS.aralikSn ?? 90), beklemeSn: KS.beklemeSn ?? 60, gizliGun: KS.gizliGun ?? 60, gizliKuyrukSn: KS.gizliKuyrukSn ?? 6, gizliMac: KS.gizliMac ?? 4,
+  puan: VERI.puan, offlineGun: KS.offlineGun ?? 40, dogrulanmisGun: KS.dogrulanmisGun ?? 0, aralikSn: Number(process.env.BIRLIKTE_ARALIK_SN ?? KS.aralikSn ?? 90), beklemeSn: KS.beklemeSn ?? 60, gizliGun: KS.gizliGun ?? 0, gizliKuyrukSn: KS.gizliKuyrukSn ?? 6, gizliMac: KS.gizliMac ?? 0,
   galibiyetBekleDk: KS.galibiyetBekleDk ?? 30, zatenKutuDk: KS.zatenKutuDk ?? 10, macBekleSn: KS.macBekleSn ?? 20,
   ilkRiyi: Number(process.env.BIRLIKTE_ILK_RIYI) || TK.ilkRiyi || 150, hedefCarpan: TK.hedefCarpan ?? 60, botGun: TK.botGun ?? 30, riyiCarpan: TK.riyiCarpan ?? 1.2,
   altSinir: TK.altSinir ?? 0.6, ustSinir: TK.ustSinir ?? 1.8, minHedef: TK.minHedef ?? 300, sonCagriGun: TK.sonCagriGun ?? 7, sonCagriEsik: TK.sonCagriEsik ?? 10, odulGun: TK.odulGun ?? 14, bekleyenEnCok: TK.bekleyenEnCok ?? 2,
@@ -78,7 +78,7 @@ const AYAR = {
 };
 const GUN = 864e5, SAAT = 36e5;
 const sahte = () => process.env.SAHTE_CUZDAN === '1';
-const yeniIstat = () => ({ durum: 0, katki: 0, dogrulanmis: 0, cevrimici: 0, ozel: 0, sahteCevrimici: 0, gizli: 0, rovans: 0, gizliKayit: 0, gizliBagsiz: 0, gizliTavan: 0, tavan: 0, erken: 0, odul: { 10: 0, 40: 0, 80: 0, 150: 0 }, gem: 0, kostum: 0, kostumYedek: 0, hesapYeni: 0, bagliHesap: 0,
+const yeniIstat = () => ({ durum: 0, katki: 0, dogrulanmis: 0, cevrimici: 0, ozel: 0, sahteCevrimici: 0, gizli: 0, gizliGalibiyet: 0, gizliZincirMax: 0, rovans: 0, gizliKayit: 0, gizliBagsiz: 0, gizliTavan: 0, tavan: 0, erken: 0, odul: { 10: 0, 40: 0, 80: 0, 150: 0 }, gem: 0, kostum: 0, kostumYedek: 0, hesapYeni: 0, bagliHesap: 0,
   tankDoldu: [], esikGecen: { tankId: 0, 10: 0, 40: 0, 80: 0, 150: 0 }, dolmaYaris: 0, okuma: 0, yazim: 0, yazimHata: 0, guvensiz: 0, hesapTavan: 0, ipTavan: 0, anomali: 0, saatlikPay: 0, silinen: 0, kapaniyor: 0,
   bagla: 0, baglaRet: 0, macHak: 0, macKisa: 0, macTekKimlik: 0, macBekle: 0, dogrulanmisTavan: 0, galibiyetBonus: 0, galibiyetCakisma: 0 });
 const istat = yeniIstat();
@@ -260,7 +260,7 @@ const tazele = () => sira(async () => { if (!tk) return; const v = veriCoz(await
 
 // ---- sunucunun gördüğü maçlar (server.js çağırır): sinyal jetonu ↔ uid, maç başı/sonu → uid başına hak ----
 const jetonUid = new Map();   // sinyal jetonu → { uid, t } (POST /g/birlikte/bagla; ilk bağlama kalıcı)
-const gizliKayit = new Map();   // jeton → { uid, t } hızlı aramada ≥ gizliKuyrukSn bekleyip istemcinin GİZLİ RAKİBE geçtiği kuyruk çıkışı (server.js); bir katkıda tüketilir
+const gizliKayit = new Map();   // jeton → { uid, t, son, n } hızlı aramada ≥ gizliKuyrukSn bekleyip istemcinin GİZLİ RAKİBE geçtiği kuyruk çıkışı (server.js); son kullanımdan 3 sa geçerli (gizliMac 0 = sınırsız rövanş)
 const macKayit = new Map();   // jeton → [{ t (maç sonu), uid, tur, mac }] (en eski önce tüketilir; en çok 5)
 const odaMac = new WeakMap(); // oda nesnesi → { t0, tur, jetonlar: Set } (maç sürüyor)
 const rovansOy = new WeakMap(); // oda nesnesi → Map(jeton → t): rövanş bildirimleri (hepsi ROVANS_PENCERE içinde gerekir)
@@ -322,14 +322,17 @@ function macTuket(j, uid, simdi = Date.now()) {
 /** Hızlı arama kuyruğundan iptal/kopma ile çıkış (server.js): kuyrukta ≥ gizliKuyrukSn beklemiş bağlı jeton → gizli rakip maçı adayı. EP 2026-12-07: gizli bot rakip gerçek oyuncu sayılır. */
 function gizliKuyruk(j, sureMs, simdi = Date.now()) {
   if (typeof j !== 'string' || !j || sureMs < AYAR.gizliKuyrukSn * 1000) return false; const b = jetonUid.get(j); if (!b) { istat.gizliBagsiz++; return false; }
-  if (gizliKayit.size > 20000) for (const [k, x] of gizliKayit) if (simdi - x.t > 3 * SAAT) gizliKayit.delete(k);
+  /* temizlik: geçerlilik son kullanıma (son) bağlı; tarama her 500 eklemede bir; kesin üst sınır 50000 (Map ekleme sırası = en eski önce) */
+  if (gizliKayit.size > 20000 && istat.gizliKayit % 500 === 0) for (const [k, x] of gizliKayit) if (simdi - x.son > 3 * SAAT) gizliKayit.delete(k);
+  gizliKayit.delete(j); while (gizliKayit.size >= 50000) gizliKayit.delete(gizliKayit.keys().next().value);
   gizliKayit.set(j, { uid: b.uid, t: simdi, son: simdi, n: 0 }); istat.gizliKayit++; return true;
 }
 /** Gizli maç hakkı: aynı uid, kuyruk çıkışından ≤ 3 sa; her kullanım bir öncekinden (ilkinde kuyruk çıkışından) ≥ beklemeSn (maç süresi) sonra;
- *  bir arama en çok gizliMac maç (ilk maç + rövanşlar; EP 2026-12-07: gizli rövanş da çevrimiçi). Asıl sınır günlük gizliGun tavanıdır. */
+ *  bir arama en çok gizliMac maç (0 = sınırsız; ilk maç + rövanşlar). EP 2026-12-08: gizli bot rakip HER ZAMAN gerçek insan gibi sayılır: gizliGun/gizliMac 0 (sınırsız), yalnız acil ayar.
+ *  Kayıt son kullanımdan 3 sa geçerli (uzun rövanş zinciri kesilmez). */
 function gizliTuket(j, uid, simdi = Date.now()) {
-  const g = typeof j === 'string' ? gizliKayit.get(j) : null; if (!g || g.uid !== uid || simdi - g.t > 3 * SAAT || simdi - g.son < AYAR.beklemeSn * 1000) return false;
-  g.n++; g.son = simdi; if (g.n >= AYAR.gizliMac) gizliKayit.delete(j); return true;
+  const g = typeof j === 'string' ? gizliKayit.get(j) : null; if (!g || g.uid !== uid || simdi - g.son > 3 * SAAT || simdi - g.son < AYAR.beklemeSn * 1000) return false;
+  g.n++; g.son = simdi; if (g.n > istat.gizliZincirMax) istat.gizliZincirMax = g.n; if (AYAR.gizliMac > 0 && g.n >= AYAR.gizliMac) gizliKayit.delete(j); return true;
 }
 const macSuruyor = j => typeof j === 'string' && aktif.has(j);
 
@@ -378,7 +381,7 @@ function yapimciOzet(simdi) {
   return { v: 1, ok: true, t: new Date(simdi).toISOString(), tank, son24Saat: son24, saatlik: saatGecmis.slice(-48),
     oncekiTanklar: gn && Array.isArray(gn.son) ? gn.son.filter(x => !tk || x.id !== tk.id).map(x => ({ id: x.id, hedef: x.T, kostum: x.kostum, gercek: x.gercek, gercekPay: x.gercek != null ? yuz(x.gercek, x.T) : null, acilis: x.acilis ? new Date(x.acilis).toISOString() : null, dolma: x.dolma ? new Date(x.dolma).toISOString() : null })) : [],
     bellekteOyuncu: oyuncu.size,
-    sayac: { katki: I.katki, dogrulanmis: I.dogrulanmis, cevrimici: I.cevrimici, ozel: I.ozel, gizli: I.gizli, rovans: I.rovans, sahteCevrimici: I.sahteCevrimici, tavan: I.tavan,
+    sayac: { katki: I.katki, dogrulanmis: I.dogrulanmis, cevrimici: I.cevrimici, ozel: I.ozel, gizli: I.gizli, gizliGalibiyet: I.gizliGalibiyet, gizliGalibiyetPay: yuz(I.gizliGalibiyet, I.gizli), gizliZincirMax: I.gizliZincirMax, rovans: I.rovans, sahteCevrimici: I.sahteCevrimici, tavan: I.tavan,
       guvensiz: I.guvensiz, hesapTavan: I.hesapTavan, ipTavan: I.ipTavan, saatlikPay: I.saatlikPay, odul: I.odul, gem: I.gem, kostum: I.kostum, esikGecen: I.esikGecen, tankDoldu: I.tankDoldu },
     not: 'gercek = genel tanka giren botsuz katkı (güven, hesap/IP tavanı ve saatlik pay filtrelerinden sonra). Sayaçlar ve saatlik geçmiş sunucu yeniden başlayınca sıfırlanır; gercek kalıcıdır (Firestore).' };
 }
@@ -438,14 +441,14 @@ function kur(app, secenek = {}) {
       if (iddia !== 'offline' && dKalan <= 0 && macKayit.has(d.sig)) { istat.dogrulanmisTavan++; return yanit(res, 200, { ok: false, durum: 'tavan', ...kisa() }); }
       if (iddia === 'gizli' && macSuruyor(d.sig)) { istat.macBekle++; return yanit(res, 200, { ok: false, durum: 'erken', sn: AYAR.macBekleSn, ...kisa() }); }   /* gizli kayıt harcanmadan: oyuncu şimdi başka bir çevrimiçi maçta */
       const hak = iddia === 'gizli' ? null : macTuket(d.sig, uid, simdi); let dogru = hak ? hak.tur : '';
-      if (iddia === 'gizli') { if ((u.gz || 0) >= AYAR.gizliGun) istat.gizliTavan++; else if (gizliTuket(d.sig, uid, simdi)) dogru = 'gizli'; }   /* gizli rakip: çevrimiçi +1, ayrı günlük tavan; doğrulanamazsa çevrimdışı */
+      if (iddia === 'gizli') { if (AYAR.gizliGun > 0 && (u.gz || 0) >= AYAR.gizliGun) istat.gizliTavan++; else if (gizliTuket(d.sig, uid, simdi)) dogru = 'gizli'; }   /* gizli rakip: çevrimiçi +1, ayrı günlük tavan; doğrulanamazsa çevrimdışı */
       if (!hak && iddia !== 'offline' && macSuruyor(d.sig)) { istat.macBekle++; return yanit(res, 200, { ok: false, durum: 'erken', sn: AYAR.macBekleSn, ...kisa() }); }   /* maç bitmedi: hak bitişte doğar */
       if (!dogru && iddia !== 'offline') istat.sahteCevrimici++;
       if (!dogru && u.og >= AYAR.offlineGun) { istat.tavan++; return yanit(res, 200, { ok: false, durum: 'tavan', ...kisa() }); }
       const P = AYAR.puan, ozelBonus = dogru === 'ozel' && d.kazandi === true;   /* özel oda galibiyeti sonra çözülür (bonusCoz) */
       let puan = P.mac + (d.kazandi === true && !ozelBonus ? P.galibiyet : 0) + (dogru ? P.cevrimici : 0); if (dogru === 'ozel') puan = puan * (P.ozelCarpan ?? 1) + (P.ozelEk || 0);
       if (!dogru) { puan = Math.min(puan, AYAR.offlineGun - u.og); u.og += puan; }
-      else if (dogru === 'gizli') { puan = Math.min(puan, AYAR.gizliGun - (u.gz || 0)); u.gz = (u.gz || 0) + puan; }   /* gizli maç güven sayacına (dm) girmez */
+      else if (dogru === 'gizli') { if (d.kazandi === true) istat.gizliGalibiyet++; if (AYAR.gizliGun > 0) puan = Math.min(puan, AYAR.gizliGun - (u.gz || 0)); u.gz = (u.gz || 0) + puan; }   /* gizli maç güven sayacına (dm) girmez */
       else { puan = Math.min(puan, dKalan); u.dg += puan; u.dm = (u.dm || 0) + 1; }
       if (hak && hak.mac.tur === 'ozel') { hak.mac.tuketen.add(uid); if (ozelBonus) hak.mac.kazanan.set(uid, { tankId: t.id, ip: req.ip || '', bagli: o.bagli }); }
       if (!u.ilk) u.ilk = simdi;

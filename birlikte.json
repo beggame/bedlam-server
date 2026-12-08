@@ -1,7 +1,7 @@
 {
  "_aciklama": "HEP BİRLİKTE — Büyük Tank (g_birlikte.js; gerekçe godot/BUYUK-TANK-PLAN.md, godot/EKONOMI.md › HEP BİRLİKTE). Süresiz ortak asit tankı: dolunca yeni tank açılır. Ödül tank dolunca, oyuncunun O TANKA kişisel katkısına göre, eşik başına bir kez (odul/<uid>_bt<id>_<esik>). Coin yok.",
  "puan": {
-  "_aciklama": "Maç 1, galibiyet +1, sunucunun gördüğü çevrimiçi maçta rakip +1 (gizli bot rakip dahil: hızlı aramada kuyrukta bekleyip gizli rakibe geçen; ayrı günlük tavan kisisel.gizliGun), özel oda (arkadaş) puan × ozelCarpan + ozelEk. EP 2026-12-07: arkadaş ×2 çok; ×1 + 1 (3–4/maç).",
+  "_aciklama": "Maç 1, galibiyet +1, sunucunun gördüğü çevrimiçi maçta rakip +1 (gizli bot rakip dahil: hızlı aramada kuyrukta bekleyip gizli rakibe geçen; gerçek insan gibi, tavansız), özel oda (arkadaş) puan × ozelCarpan + ozelEk. EP 2026-12-07: arkadaş ×2 çok; ×1 + 1 (3–4/maç).",
   "mac": 1,
   "galibiyet": 1,
   "cevrimici": 1,
@@ -9,11 +9,11 @@
   "ozelEk": 1
  },
  "kisisel": {
-  "_aciklama": "offlineGun: doğrulanamayan (çevrimdışı/bot ya da sunucunun görmediği çevrimiçi iddia) kişisel puan günde en çok. dogrulanmisGun: doğrulanmış (çevrimiçi/özel oda) kişisel puan günde en çok; 0 = TAVANSIZ (EP kararı: çevrimiçi ve arkadaşı kısıtlama; yalnız acil ayar). aralikSn: iki katkı arası en az. beklemeSn: maç başı→sonu en az (daha kısa maç hak doğurmaz). macBekleSn: maç sürerken gelen katkıya 'erken' ile önerilen yeniden deneme. galibiyetBekleDk: özel oda galibiyet bonusu, maçın tüm oyuncuları bildirmezse en geç bu kadar sonra çözülür (tek iddia → verilir, çakışma → verilmez). zatenKutuDk: ödül 'zaten' yanıtında kutu yalnız bu kadar dakika içinde verilmiş ödülde döner. gizliGun: gizli rakip maçından günde en çok. gizliKuyrukSn: hızlı aramada en az bu kadar bekleyip çıkan gizli rakip adayı. gizliMac: bir arama en çok bu kadar gizli maç (ilk maç + rövanşlar; aralarında ≥ beklemeSn). Hızlı arama insan rövanşı istemcinin rovans_mac bildirimiyle ayrı maç sayılır.",
+  "_aciklama": "offlineGun: doğrulanamayan (çevrimdışı/bot ya da sunucunun görmediği çevrimiçi iddia) kişisel puan günde en çok. dogrulanmisGun: doğrulanmış (çevrimiçi/özel oda) kişisel puan günde en çok; 0 = TAVANSIZ (EP kararı: çevrimiçi ve arkadaşı kısıtlama; yalnız acil ayar). aralikSn: iki katkı arası en az. beklemeSn: maç başı→sonu en az (daha kısa maç hak doğurmaz). macBekleSn: maç sürerken gelen katkıya 'erken' ile önerilen yeniden deneme. galibiyetBekleDk: özel oda galibiyet bonusu, maçın tüm oyuncuları bildirmezse en geç bu kadar sonra çözülür (tek iddia → verilir, çakışma → verilmez). zatenKutuDk: ödül 'zaten' yanıtında kutu yalnız bu kadar dakika içinde verilmiş ödülde döner. gizliGun: gizli rakip maçından günde en çok (0 = sınırsız; EP 2026-12-08: gizli bot her zaman gerçek insan sayılır). gizliKuyrukSn: hızlı aramada en az bu kadar bekleyip çıkan gizli rakip adayı. gizliMac: bir arama en çok bu kadar gizli maç (0 = sınırsız; ilk maç + rövanşlar; aralarında ≥ beklemeSn). Hızlı arama insan rövanşı istemcinin rovans_mac bildirimiyle ayrı maç sayılır.",
   "offlineGun": 40,
-  "gizliGun": 60,
+  "gizliGun": 0,
   "gizliKuyrukSn": 6,
-  "gizliMac": 4,
+  "gizliMac": 0,
   "dogrulanmisGun": 0,
   "aralikSn": 90,
   "beklemeSn": 60,
