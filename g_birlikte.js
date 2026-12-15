@@ -443,18 +443,22 @@ const BOT_AD = ((VERI.botAd || []).map(adFiltre).filter(Boolean)).filter((a, i, 
 const NBD = BOT_AD.length || 1, BOT_ADIM = [7, 11, 13, 17, 19, 23].find(a => { let x = a, y = NBD; while (y) [x, y] = [y, x % y]; return x === 1; }) || 1;
 const hash32 = s => crypto.createHash('sha1').update(AKIS_TUZ).update(s).digest();
 const botTop = (t0, b) => Math.min(t0.T, Math.floor(t0.T * b / botSaat()));
-/** Bot dolumunun akış öğeleri: saat sınırı b'de uygulanan artış (botAnlik farkı) tek maç puanı büyüklüğünde (1-3) parçalara bölünür; parçalar ÖNCEKİ saat içine (b-1 → b) yayılır. Deterministik (aynı id/zaman her istekte). */
+/** Bot dolumunun akış öğeleri: saat sınırı b'de uygulanan artış (botAnlik farkı) tek maç puanı büyüklüğünde (1-3) parçalara bölünür; aynı bot adı aralıklarla 1-3 katkı yapar; parçalar ÖNCEKİ saat içine (b-1 → b) yayılır. Deterministik (aynı id/zaman her istekte). */
 function botAkis(since, simdi) {
   if (!tk || !BOT_AD.length) return [];
   const bas = Math.max(since, simdi - AYAR.akisDk * 60000), cikti = [];
   for (let b = Math.max(1, Math.floor((bas - tk.acilis) / SAAT)); b <= Math.floor((simdi - tk.acilis) / SAAT) + 1; b++) {
     const inc = botTop(tk, b) - botTop(tk, b - 1); if (inc <= 0) continue;
     const d = hash32(`b|${tk.id}|${b}`), nl = []; for (let kalan = inc; kalan > 0;) { const n = Math.min(kalan, 1 + d[nl.length % 20] % 3); nl.push(n); kalan -= n; }
-    const parca = nl.length;
-    for (let p = 0; p < parca; p++) {
-      const t = tk.acilis + (b - 1) * SAAT + Math.floor((p + 0.1 + 0.8 * d[(5 + p) % 20] / 255) / parca * SAAT);
-      if (t <= bas || t > simdi) continue;
-      cikti.push({ t, n: nl[p], id: hash32(`i|${tk.id}|${b}|${p}`).toString('hex').slice(0, 12), ad: BOT_AD[((b * 13 + p) * BOT_ADIM + tk.id * 11) % NBD] });
+    /* oturumlar: aynı ad 1-3 maç oynar (2-6 dk arayla), gerçek oyuncu gibi; hepsi bu saatin içinde kalır */
+    const DK = 60000, tabanT = tk.acilis + (b - 1) * SAAT;
+    for (let p = 0, o = 0; p < nl.length; o++) {
+      const e = hash32(`o|${tk.id}|${b}|${o}`), k = Math.min(nl.length - p, e[0] < 77 ? 1 : e[0] < 180 ? 2 : 3), ad = BOT_AD[((b * 13 + o) * BOT_ADIM + tk.id * 11) % NBD];
+      let t = tabanT + DK + Math.floor((e[1] * 256 + e[2]) / 65536 * (SAAT - DK * (2 + 6 * (k - 1))));
+      for (let m = 0; m < k; m++, p++) {
+        if (m) t += 2 * DK + 10000 + Math.floor(e[2 + m] / 256 * 3.8 * DK);
+        if (t > bas && t <= simdi) cikti.push({ t, n: nl[p], id: hash32(`i|${tk.id}|${b}|${p}`).toString('hex').slice(0, 12), ad });
+      }
     }
   }
   return cikti;
