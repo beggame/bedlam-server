@@ -308,7 +308,7 @@ function roomAdd(ws, code) {
 
 // ---- WebSocket yönlendirme ------------------------------------------------
 const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
-const gSos = require('./g_arkadas').kur({ mesajKovasi, mesajAyristir });   // Paket B1: /g/sos arkadaş çevrimiçi durumu + davet (g_arkadas.js)
+const gSos = require('./g_arkadas').kur({ mesajKovasi, mesajAyristir, dvTuket: (...a) => gBirlikte.dvTuket(...a) });   // Paket B1: /g/sos arkadaş çevrimiçi durumu + davet (g_arkadas.js)
 // PeerJS kendi 'upgrade' dinleyicisini takıp bilmediği yolları 400 ile reddediyor.
 // Çözüm: mevcut dinleyicileri devral, /mm bize, gerisi PeerJS'e.
 const peerUpgradeListeners = server.listeners('upgrade').slice();
@@ -669,7 +669,8 @@ require('./g_iade').bildirimKur(app);   // Play RTDN (Pub/Sub push) /g/play-bild
 require('./g_ekonomi').kur(app);   // GET /g/ekonomi (dükkân ekonomi sayıları, gem fiyatı yok)
 const gSosyal = require('./g_sosyal').kur(app);   // Faz 7.8 /g/rapor v1
 const gCokme = require('./g_cokme').kur(app);   // Adım 11 /g/cokme çökme raporu
-const gBirlikte = require('./g_birlikte').kur(app, { jetonVar: j => gJeton.has(j) });   // HEP BİRLİKTE Büyük Tank (/g/birlikte v1; süresiz ortak tank)
+const gBirlikte = require('./g_birlikte').kur(app, { jetonVar: j => gJeton.has(j), sosGonder: gSos.gonder, sosBagli: gSos.bagliMi, sosEngelli: gSos.engelliMi });   // HEP BİRLİKTE Büyük Tank (/g/birlikte v1; süresiz ortak tank) + teşekkür köprüsü (/g/sos)
+require('./g_hikaye').kur(app, { golgeBildir: (...a) => gBirlikte.golgeBildir(...a), adAl: (...a) => gBirlikte.adAl(...a) });   // Sosyal Paket 1: /g/hikaye (bölüm sonuçları, oran, gölge)
 
 app.get('/kural', (req, res) => { res.set('Cache-Control', 'no-store'); res.json(KURAL.bugunKural(kurallarCfg, Date.now())); });
 

@@ -38,8 +38,7 @@
   },
   {
    "puan": 40,
-   "gem": 5,
-   "yasGun": 7
+   "gem": 5
   },
   {
    "puan": 80,
@@ -49,12 +48,11 @@
   {
    "puan": 150,
    "kostum": true,
-   "yasGun": 14,
    "bagliHesap": true,
    "yedekKutu": "buyuk"
   }
  ],
- "kostumBagliHesap": true,
+ "kostumBagliHesap": false,
  "tank": {
   "_ilkRiyi": "Tank 1 için 'iyi' günlük GERÇEK katkı (R_iyi). ŞİMDİLİK TAHMİN: kullanıcının Firebase verisiyle (günlük mac_bitti × 1,5 puan × güvenilir hesap payı) güncellenecek (godot/KULLANICI-YAPACAK.md). Ortam BIRLIKTE_ILK_RIYI üstüne yazar.",
   "ilkRiyi": 150,
@@ -70,6 +68,8 @@
   "odulGun": 14,
   "bekleyenEnCok": 2
  },
+ "_botAd": "Akış (/g/birlikte) bot dolumunda gösterilen oyuncu adları; ~64 doğal görünümlü ad (~%28 Latin dışı: Arapça, Farsça, Urduca, Devanagari, Bengalce, Birmanca, Tayca), döngüyle seçilir (aynı ad sık tekrarlanmaz). Teşekkür düğmesi yok.",
+ "botAd": ["Emre_34","kerem_tr","AyseNur","Mehmet61","zeynep_k","Burak1987","Deniz.S","cem_ist","ElifSu","Yigit06","Onur_gk","Selin_42","Jake_Miller","noahplays","SarahB","TylerK_22","ChrisDev","Emma.R","LiamX99","olivia_gg","Mason77","Chloe_J","Ryan_T","Hannah.W","Carlos_09","LuisMX","Sofia.R","Diego_77","MateoGG","Valeria_L","javi_89","Camila_CL","JoaoPedro","Lucas_BR","AnaClara","thiago10","BiaSilva","Rafael_RJ","gabi_sp","Budi_santoso","RizkyAja","dewi_putri","Agus77","FajarID","SitiN","Putra_88","عمر","فاطمة_23","يوسف99","رضا۷","سارا","علی_88","احمد_خان","زینب۹۹","राहुल","प्रिया","अमन_07","রাহুল","তানভীর_5","ကိုကို","မောင်မောင်","สมชาย","นิดา_99","ปลา77"],
  "kostumSira": [
   "var_raider_zirh",
   "var_ordek_kurtarma",

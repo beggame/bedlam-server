@@ -37,6 +37,15 @@
 //   hello bekleme 5 sn (SOS_HELLO_MS) · nabız 30 sn WS ping, 2 kaçırılan pong'da kopar (SOS_NABIZ_MS) · gitti gecikmesi 10 sn (SOS_GITTI_MS) · durum aralığı 2 sn (SOS_DURUM_MS)
 //   toplam bağlantı tavanı 2000 (SOS_TAVAN) · gün sınırları: SOS_DAVET_GUN 100, SOS_ISTEK_GUN 10, SOS_ISTEK_IP_GUN 30, SOS_ISTEK_ALIM_GUN 20 · SOS_IP_EN_COK 12, SOS_IP_HIZ 30 · SOS_JETON_PAY_S 300 (jeton exp sonrası ek süre) · SOS_KAPALI=1 acil kapatma.
 //   Önerilen istemci nabzı: gerek yok (sunucu ping'ler; WebSocket kütüphanesi pong'u otomatik yanıtlar). Önerilen yeniden bağlanma: 'baska' dışında 2→4→8…60 sn geri çekilme; uygulama arka plandan dönünce hello yeniden gönderilir.
+// ---- SOSYAL PAKET 1 (teşekkür daveti; arkadaşlık şartı YOK) ----
+//   {t:'tdavet', dv, kod, pv}  (İSTEMCİ → SUNUCU) g_birlikte teşekkürünü (sunucu → {t:'tesekkur', ad, dv}) alan oyuncu 120 sn içinde, teşekkür edene oda daveti. dv 12 hex, tek kullanım, yalnız teşekkürü alan uid kullanabilir.
+//     Teşekkür edene: {t:'davet', kimden_ad?, kod, pv, ttl:90, tur:'tesekkur', dv} (uid yok). Gönderene: {t:'tdavet_durum', dv, d:'iletildi'|'yok'|'sinir'} ('yok' = dv geçersiz/süresi dolmuş, hedef çevrimdışı ya da engelli). Davet sayacı/dakika sınırı normal davetle ortak.
+//   {t:'tdavet_yanit', dv, d:'kabul'|'red'}  (teşekkür eden → sunucu): yalnız o dv'ye gerçekten davet iletildiyse (10 dk, tek kullanım); alıcıya {t:'tdavet_yanit', dv, d}.
+//   Engel: iki yönden biri engellediyse iletilmez. Köprü (g_birlikte): dönüş nesnesi gonder(uid, mesaj) / bagliMi(uid) / engelliMi(a, b); kur({ dvTuket }) ile dv doğrulanır.
+// ---- BİRLİKTE OYNA (karşılıklı teklif; uid yok, dv ile; teklif ömrü 300 sn 'görüldü' anından; oyuncu başına 1 açık teklif, günde 10) ----
+//   Sıra: g_birlikte → alıcıya {t:'tesekkur', ad, dv}; alıcı istemci bildirimi gösterince {t:'tesekkur_goruldu', dv}; teşekkür eden o an bağlı+engelsizse alıcıya {t:'birlikte_teklif', dv} (yoksa teklif hiç yok).
+//   Alıcı {t:'birlikte_kabul', dv} → teşekkür edene {t:'tesekkur_cevrimici', ad (alıcı, varsa), dv} (teklif); o da {t:'birlikte_kabul', dv} → ikisine {t:'birlikte_hazir', dv, rol:'kur'|'katil'} (kur = alıcı, ilk kabul eden).
+//   Kur tarafı odayı açınca {t:'birlikte_kod', dv, kod, pv} → katil tarafına {t:'birlikte_kod', dv, kod, pv} (çift kapanır). {t:'birlikte_vazgec', dv} (VAZGEÇ/X/reddet) → karşı tarafa sessiz {t:'birlikte_kapat', dv}; süre dolunca istemci kartı kendi kapatır.
 // Karşılıklılık: A'nın varlığı/durumu/daveti B'ye yalnız A.liste∋B VE B.liste∋A ise ve ikisi birbirini ENGELLEMEMİŞSE gider; aksi hâlde davet 'yok' (çevrimdışından ayırt edilemez).
 // Engel: B, A'yı engellediyse A'dan gelen istek/davet B'ye iletilmez (gönderen yanıtı çevrimdışı hedefle aynı), A, B'nin varlığını/durumunu görmez; yön simetriktir (A engelleyince B de A'yı görmez).
 // ============================================================================
@@ -73,6 +82,7 @@ function kur(dep = {}) {
   const hedefDavet = new Map();  // `${gonderen}>${hedef}` -> zaman (aynı hedefe 30 sn'de 1)
   const bekleyenDavet = new Map(); // `${davetci}>${davetEdilen}` -> zaman (davet_yanit yalnız gerçek davete)
   const hedefIstek = new Map();  // `${gonderen}>${hedef}` -> gün (aynı hedefe günde 1)
+  const bekleyenTdavet = new Map();   // dv -> { alici, gonderen, t } (tdavet_yanit yalnız gerçek tdavet'e)
   const hedefAlim = new Map();   // hedef uid -> { gun, n } (günlük istek alım tavanı)
   const ipIstek = new Map();     // ip -> { gun, n } (IP başına günlük istek gönderimi)
   const ipSoket = new Map(), ipHiz = new Map();   // ip -> eşzamanlı sos soketi / ip -> { bas, n } yükseltme hızı
@@ -83,7 +93,7 @@ function kur(dep = {}) {
   const gunKontrol = () => { const g = bugun(); if (istat.gun !== g) { istat.gun = g; istat.davet = 0; istat.istek = 0; } };
   const sayacAl = uid => {
     const g = bugun(); let s = sayac.get(uid);
-    if (!s || s.gun !== g) { s = { gun: g, davet: 0, istek: 0, dkBas: 0, dkN: 0, akBas: 0, akN: 0, enBas: 0, enN: 0, dvBas: 0, dvN: 0 }; tavanli(sayac, uid, s); }
+    if (!s || s.gun !== g) { s = { gun: g, davet: 0, istek: 0, dkBas: 0, dkN: 0, akBas: 0, akN: 0, enBas: 0, enN: 0, dvBas: 0, dvN: 0, bkBas: 0, bkN: 0 }; tavanli(sayac, uid, s); }
     return s;
   };
   /** Sabit pencereli sınır: pencere dolmadıysa ve sayı sınıra ulaştıysa false (artırmaz). */
@@ -195,6 +205,74 @@ function kur(dep = {}) {
     gonder(k.ws, { t: 'davet_durum', kime: d.kime, d: h.durum === 'mac' ? 'macta' : 'iletildi' });
   }
 
+  const DV_RE = /^[0-9a-f]{12}$/;
+  /** Teşekkür sonrası oda daveti: dv (alıcı = k) doğrulanır, arkadaşlık şartı aranmaz, engel yönleri denetlenir. */
+  function tdavet(k, d) {
+    if (typeof d.dv !== 'string' || !DV_RE.test(d.dv) || typeof d.kod !== 'string') return;
+    const kod = d.kod.toUpperCase();
+    if (!KOD_RE.test(kod) || !Number.isInteger(d.pv) || d.pv < 0 || d.pv > 100000) return;
+    gunKontrol();
+    const s = sayacAl(k.uid);
+    if (s.davet >= DAVET_GUN || !pencere(s, 'dkBas', 'dkN', DAVET_DK, 60000)) return gonder(k.ws, { t: 'tdavet_durum', dv: d.dv, d: 'sinir' });
+    const kay = typeof dep.dvTuket === 'function' ? dep.dvTuket(d.dv, k.uid) : null;   // tek kullanım: burada tüketilir
+    const h = kay && kayit.get(kay.gonderen);
+    if (!h || !h.ws || h === k || k.engel.has(h.uid) || h.engel.has(k.uid)) return gonder(k.ws, { t: 'tdavet_durum', dv: d.dv, d: 'yok' });
+    s.davet++; istat.davet++; istat.toplamDavet++;
+    gonder(h.ws, { t: 'davet', ...(kay.ad ? { kimden_ad: kay.ad } : {}), kod, pv: d.pv, ttl: DAVET_TTL, tur: 'tesekkur', dv: d.dv });
+    tavanli(bekleyenTdavet, d.dv, { alici: k.uid, gonderen: h.uid, t: Date.now() });
+    gonder(k.ws, { t: 'tdavet_durum', dv: d.dv, d: 'iletildi' });
+  }
+  // ---- BİRLİKTE OYNA eşleştirmesi (g_birlikte teklif çifti: a = teşekkürü alan, b = teşekkür eden; uid hiçbir mesaja çıkmaz) ----
+  const birl = () => dep.cift || require('./g_birlikte');
+  const engelli = (k, h) => k.engel.has(h.uid) || h.engel.has(k.uid);
+  /** dv'li teklif mesajları için ortak doğrulama: { c, ben, diger, h (karşı taraf kaydı, bağlı olmayabilir) } ya da null. Dakikada 6 sınırı. */
+  function bCozum(k, d) {
+    if (typeof d.dv !== 'string' || !DV_RE.test(d.dv)) return null;
+    if (!pencere(sayacAl(k.uid), 'bkBas', 'bkN', 6 * 4, 60000)) return null;
+    const x = birl().ciftBul(d.dv, k.uid); if (!x) return null;
+    return { ...x, h: kayit.get(x.diger.uid) };
+  }
+  const bAcik = h => !!h && !!h.ws;
+  /** Alıcı bildirimi gördü: teşekkür eden o an bağlı ve engelsizse YALNIZ alıcıya teklif (birlikte_teklif); değilse teklif hiç yapılmaz. */
+  function bGoruldu(k, d) {
+    const x = bCozum(k, d); if (!x || x.ben !== 'a' || x.c.goruldu) return;
+    x.c.goruldu = true; x.c.bitis = Date.now() + (dep.teklifSn || birl().AYAR.teklifSn) * 1000;
+    if (!bAcik(x.h) || engelli(k, x.h)) return;
+    gonder(k.ws, { t: 'birlikte_teklif', dv: d.dv }); x.c.teklif = true;
+  }
+  function bKabul(k, d) {
+    const x = bCozum(k, d); if (!x) return; const { c, ben, h } = x;
+    if (c.kabul.includes(ben)) return;
+    if (ben === 'a') {
+      if (!c.teklif) return;
+      if (!bAcik(h) || engelli(k, h)) { birl().ciftSil(c); return gonder(k.ws, { t: 'birlikte_kapat', dv: d.dv }); }   /* teşekkür eden gitti: alıcının bekleme kartı sessizce kapanır */
+      c.kabul.push('a'); gonder(h.ws, { t: 'tesekkur_cevrimici', ...(c.a.ad ? { ad: c.a.ad } : {}), dv: c.b.dv }); return;
+    }
+    if (!c.kabul.includes('a')) return;
+    const ha = kayit.get(c.a.uid); if (!bAcik(ha) || engelli(k, ha)) { birl().ciftSil(c); return gonder(k.ws, { t: 'birlikte_kapat', dv: d.dv }); }
+    c.kabul.push('b'); c.durum = 'hazir'; istat.birlikteEslesti = (istat.birlikteEslesti || 0) + 1;
+    gonder(ha.ws, { t: 'birlikte_hazir', dv: c.a.dv, rol: 'kur' }); gonder(k.ws, { t: 'birlikte_hazir', dv: c.b.dv, rol: 'katil' });
+  }
+  /** Vazgeç / reddet: teklif kapanır; karşı taraf (teklifi görmüşse) sessizce birlikte_kapat alır. */
+  function bVazgec(k, d) {
+    const x = bCozum(k, d); if (!x) return; birl().ciftSil(x.c);
+    if (bAcik(x.h) && (x.ben === 'b' || x.c.kabul.includes('a') || x.c.durum === 'hazir')) gonder(x.h.ws, { t: 'birlikte_kapat', dv: x.diger.dv });
+  }
+  /** Odayı kuran taraf (alıcı) oda kodunu verir; katılan tarafa iletilir, çift kapanır (tek kullanım). */
+  function bKod(k, d) {
+    if (typeof d.kod !== 'string') return; const kod = d.kod.toUpperCase();
+    if (!KOD_RE.test(kod) || !Number.isInteger(d.pv) || d.pv < 0 || d.pv > 100000) return;
+    const x = bCozum(k, d); if (!x || x.ben !== 'a' || x.c.durum !== 'hazir') return; birl().ciftSil(x.c);
+    if (!bAcik(x.h) || engelli(k, x.h)) return gonder(k.ws, { t: 'birlikte_kapat', dv: d.dv });
+    gonder(x.h.ws, { t: 'birlikte_kod', dv: x.diger.dv, kod, pv: d.pv });
+  }
+  function tdavetYanit(k, d) {
+    if (typeof d.dv !== 'string' || !DV_RE.test(d.dv) || (d.d !== 'kabul' && d.d !== 'red')) return;
+    const b = bekleyenTdavet.get(d.dv); if (!b || b.gonderen !== k.uid || Date.now() - b.t > YANIT_MS) return;
+    bekleyenTdavet.delete(d.dv);
+    const h = kayit.get(b.alici); if (h && h.ws && !h.engel.has(k.uid) && !k.engel.has(h.uid)) gonder(h.ws, { t: 'tdavet_yanit', dv: d.dv, d: d.d });
+  }
+
   function davetYanit(k, d) {
     if (typeof d.kime !== 'string' || !UID_RE.test(d.kime) || (d.d !== 'kabul' && d.d !== 'red')) return;
     const anahtar = d.kime + '>' + k.uid, z = bekleyenDavet.get(anahtar);
@@ -257,6 +335,12 @@ function kur(dep = {}) {
       const eski = k.engel; k.engel = yeni; etkile(k, null, true, [...eski, ...yeni]);
     } else if (d.t === 'davet') davet(k, d);
     else if (d.t === 'davet_yanit') davetYanit(k, d);
+    else if (d.t === 'tdavet') tdavet(k, d);
+    else if (d.t === 'tdavet_yanit') tdavetYanit(k, d);
+    else if (d.t === 'tesekkur_goruldu') bGoruldu(k, d);
+    else if (d.t === 'birlikte_kabul') bKabul(k, d);
+    else if (d.t === 'birlikte_vazgec') bVazgec(k, d);
+    else if (d.t === 'birlikte_kod') bKod(k, d);
     else if (d.t === 'istek') istek(k, d);
   }
 
@@ -293,6 +377,7 @@ function kur(dep = {}) {
     const t = Date.now(), g = bugun();
     for (const [k, z] of hedefDavet) if (t - z >= HEDEF_MS) hedefDavet.delete(k);
     for (const [k, z] of bekleyenDavet) if (t - z >= YANIT_MS) bekleyenDavet.delete(k);
+    for (const [k, v] of bekleyenTdavet) if (t - v.t >= YANIT_MS) bekleyenTdavet.delete(k);
     for (const [k, v] of hedefIstek) if (v !== g) hedefIstek.delete(k);
     for (const [k, s] of sayac) if (s.gun !== g) sayac.delete(k);
     for (const m of [hedefAlim, ipIstek]) for (const [k, o] of m) if (o.gun !== g) m.delete(k);
@@ -303,6 +388,10 @@ function kur(dep = {}) {
 
   return {
     wss, ipAl,
+    /** g_birlikte köprüsü: bağlı uid'e mesaj (gönderildiyse true), uid bağlı mı, iki uid arasında (bağlıysa) engel var mı. */
+    gonder: (uid, m) => { const r = kayit.get(uid); if (!r || !r.ws || r.ws.readyState !== 1) return false; gonder(r.ws, m); return true; },
+    bagliMi: uid => { const r = kayit.get(uid); return !!(r && r.ws && r.ws.readyState === 1); },
+    engelliMi: (a, b) => { const x = kayit.get(a), y = kayit.get(b); return !!((x && x.engel.has(b)) || (y && y.engel.has(a))); },
     kapali: () => process.env.SOS_KAPALI === '1',
     /** /stats özeti: yalnız sayılar. */
     istat: () => { gunKontrol(); return { baglanti: wss.clients.size, kayit: kayit.size, gunDavet: istat.davet, gunIstek: istat.istek, toplamDavet: istat.toplamDavet, toplamIstek: istat.toplamIstek }; },

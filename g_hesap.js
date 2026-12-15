@@ -42,6 +42,7 @@ async function hesapVerisiTemizle(H, uid) {
   require('./g_birlikte').unut(uid);
   for (let tur = 0; tur < 20; tur++) { const l = await uidBelgeleri(H, 'tank_oy', uid); if (!l.length) break; for (const ad of l) await sil('https://firestore.googleapis.com/v1/' + ad); }
   require('./g_birlikte').unut(uid);
+  await require('./g_hikaye').unut(uid);   /* hikâye gölge havuzundaki ad + uid kayıtları */
   for (let tur = 0; tur < 20; tur++) { const l = await uidBelgeleri(H, 'odul', uid); if (!l.length) break; for (const ad of l) await sil('https://firestore.googleapis.com/v1/' + ad); }
   /* satin/iade: uid kaldırılır. satin.ilkUid (gemi alan hesap) BOŞ dizgeye çekilir, silinmez: alan yoksa iadeUygula uid'ye düşerdi; boş = silinmiş hesap → cuzdan_yok */
   for (const [k, alan] of [['satin', 'uid'], ['iade', 'uid'], ['satin', 'ilkUid']]) {
