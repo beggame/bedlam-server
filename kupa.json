@@ -497,7 +497,7 @@
    "max": 3
   }
  },
- "gunlukKutuGem": 3,
+ "kutuKova": { "kapasite": 15, "dolum": 4 },
  "haftaSeri": [
   {
    "n": 1,

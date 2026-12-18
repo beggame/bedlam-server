@@ -97,7 +97,7 @@ const OLCEK = 5;   // 2026-11-07 gem ölçeği: fiyat ve bakiyeler 5'e bölünd�
 const olcekCevir = (x, eski) => Math.ceil((x || 0) * eski / OLCEK);
 const olcekle = c => { const eski = c.olcek > 0 ? c.olcek : 1; if (eski !== OLCEK) { c.gem = olcekCevir(c.gem, eski); c.kgem = olcekCevir(c.kgem, eski); c.borc = olcekCevir(c.borc, eski); c.olcek = OLCEK; } return c; };
 const ALIM_EN_COK = 200, klon = c => ({ ...c, sahip: [...c.sahip], tek: [...c.tek], islemler: [...c.islemler], alim: [...(c.alim || [])], goc: [...(c.goc || [])] });
-const coz = f => olcekle({ olcek: +(f?.olcek?.integerValue || 0), gem: +(f?.gem?.integerValue || 0), sahip: (f?.sahip?.arrayValue?.values || []).map(x => x.stringValue), islemler: (f?.islemler?.arrayValue?.values || []).map(x => x.stringValue), tek: tekCoz(f), kt0: +(f?.kt0?.integerValue || 0), kgun: f?.kgun?.stringValue || '', kgem: +(f?.kgem?.integerValue || 0), borc: +(f?.borc?.integerValue || 0), borcT: +(f?.borcT?.integerValue || 0), alim: (f?.alim?.arrayValue?.values || []).map(x => x.stringValue), goc: (f?.goc?.arrayValue?.values || []).map(x => x.stringValue), hs: +(f?.hs?.integerValue || 0), hw: f?.hw?.stringValue || '', hgun: f?.hgun?.stringValue || '', hsay: +(f?.hsay?.integerValue || 0), et: +(f?.et?.integerValue || 0) });
+const coz = f => olcekle({ olcek: +(f?.olcek?.integerValue || 0), gem: +(f?.gem?.integerValue || 0), sahip: (f?.sahip?.arrayValue?.values || []).map(x => x.stringValue), islemler: (f?.islemler?.arrayValue?.values || []).map(x => x.stringValue), tek: tekCoz(f), kt0: +(f?.kt0?.integerValue || 0), kgun: f?.kgun?.stringValue || '', kgem: +(f?.kgem?.integerValue || 0), borc: +(f?.borc?.integerValue || 0), borcT: +(f?.borcT?.integerValue || 0), alim: (f?.alim?.arrayValue?.values || []).map(x => x.stringValue), goc: (f?.goc?.arrayValue?.values || []).map(x => x.stringValue), hs: +(f?.hs?.integerValue || 0), hw: f?.hw?.stringValue || '', hgun: f?.hgun?.stringValue || '', hsay: +(f?.hsay?.integerValue || 0), et: +(f?.et?.integerValue || 0), kb: f?.kb?.integerValue != null ? +f.kb.integerValue : -1, kbt: +(f?.kbt?.integerValue || 0) });   /* kb -1: kova alanı yok (eski cüzdan) → ilk kutu isteğinde kapasiteyle başlar */
 // SAHTE_CUZDAN=1: YALNIZ YEREL GELİŞTİRME — Firestore yerine bellek deposu (aynı ön koşul anlamı); kimlik doğrulaması gerçek kalır. Render'da ASLA açılmaz.
 const bellek = new Map(); let bellekSurum = 0;
 /** Set içerik genişlemesi göçü ("satın alınan değer kaybetmez"): dukkan.json'da sonradan öğe eklenen tekSefer paketlerin (ogeler'i olan) alınmış olanları için eksik öğeler sahip'e eklenir (GEM VERİLMEZ).
@@ -128,7 +128,7 @@ async function belgeOkuT(yol) {
 }
 async function belgeOku(yol) { const b = await belgeOkuT(yol); return b ? b.alan : null; }
 /** Cüzdan belgesinin düz alanları (yaz ve taşıma/ek yazımlar paylaşır). */
-const cuzdanAlan = c => ({ olcek: OLCEK, gem: c.gem, sahip: c.sahip, islemler: c.islemler.slice(-50), ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, kt0: c.kt0 || 0, kgun: c.kgun || '', kgem: c.kgem || 0, borc: c.borc || 0, borcT: c.borcT || 0, alim: (c.alim || []).slice(-ALIM_EN_COK), goc: c.goc || [], hs: c.hs || 0, hw: c.hw || '', hgun: c.hgun || '', hsay: c.hsay || 0, et: c.et || 0 });
+const cuzdanAlan = c => ({ olcek: OLCEK, gem: c.gem, sahip: c.sahip, islemler: c.islemler.slice(-50), ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, kt0: c.kt0 || 0, kgun: c.kgun || '', kgem: c.kgem || 0, borc: c.borc || 0, borcT: c.borcT || 0, alim: (c.alim || []).slice(-ALIM_EN_COK), goc: c.goc || [], hs: c.hs || 0, hw: c.hw || '', hgun: c.hgun || '', hsay: c.hsay || 0, et: c.et || 0, kb: c.kb >= 0 ? c.kb : -1, kbt: c.kbt || 0 });
 /** Ön koşullu yazım; çakışmada 'cakisma', ek belge (exists:false) çakışırsa 'var' döner (çağıran yeniden okur). ek: aynı commit'te yazılacak ek belgeler { yol, alan, kosul? } (kosul varsayılan { exists:false }; { exists:true } | { updateTime }). */
 async function yaz(uid, onceki, c, ek = []) {
   if (process.env.SAHTE_CUZDAN === '1') {
@@ -283,7 +283,7 @@ function kur(app, secenek = {}) {
   });
   // Kupa yolu / kutu gem kazancı: kimlik başına TEK sefer (odul/<uid>_<id> belgesi exists:false ile, cüzdan yazımıyla aynı commit). Miktarı istemci seçmez:
   //   tur 'yol' id 'y<adım>': gem sunucu tablosundan (kupa.json); adım ilk istekten bu yana erişilebilir üst sınırı (yolTaban + gün*yolGun) aşamaz → 'sinir' (istemci bekler, sonra dener).
-  //   tur 'kutu' id 'k<sayaç>' boy kucuk|buyuk: miktarı SUNUCU seçer: sha256(uid:id) ilk 4 bayt → kutuGem[boy] min–max (istemcinin gönderdiği gem yok sayılır); kimlik başına günlük toplam tavanlı → 'limit'.
+  //   tur 'kutu' id 'k<sayaç>' boy kucuk|buyuk: miktarı SUNUCU seçer: sha256(uid:id) ilk 4 bayt → kutuGem[boy] min–max (istemcinin gönderdiği gem yok sayılır); kova ile tavanlı (kupa.json kutuKova: kapasite, günlük dolum) → 'limit'.
   //   Yanıt: { ok:true, durum:'verildi'|'zaten', miktar (verilen gem), gem, sahip, ilkPaket } | { ok:false, durum:'gecersiz'|'sinir'|'limit' }
   app.post('/g/cuzdan/odul', async (req, res) => {
     const o = await ortak(req, res); if (!o) return; const { d, uid } = o; istat.odul = (istat.odul || 0) + 1;
@@ -311,9 +311,14 @@ function kur(app, secenek = {}) {
           const gun = Math.floor((simdi - c.kt0) / 864e5);
           if (idx >= KUPA.yolTaban + KUPA.yolGun * gun || (KUPA.yolUst && idx >= KUPA.yolUst.taban + KUPA.yolUst.gun * gun)) { if (ilk) await yaz(uid, w, c); return yanit(res, 200, { ok: false, durum: 'sinir', ...cuzdanYanit(c) }); }
         } else if (d.tur === 'kutu') {
-          const bugun = new Date(simdi).toISOString().slice(0, 10); if (c.kgun !== bugun) { c.kgun = bugun; c.kgem = 0; }
-          if (c.kgem + gem > KUPA.gunlukKutuGem) { if (ilk) await yaz(uid, w, c); return yanit(res, 200, { ok: false, durum: 'limit', ...cuzdanYanit(c) }); }
-          c.kgem += gem;
+          /* 2026-12-18 (EP: günlük sınır kaldırıldı; güvenlik denetimi): günlük tavan yerine KOVA. kb = kovadaki gem (en çok kapasite), kbt = son dolum anı; her (gün / dolum) sürede 1 gem dolar.
+             Dürüst oyuncu kutulardan günde ~1 gem alır, tek oturumda birkaç büyük kutu açsa bile kova yeter; sahte kutu kimliğiyle en çok kapasite + dolum/gün çekilebilir ve kullanılmayan bütçe kapasiteyi aşıp birikmez.
+             Alanı olmayan eski cüzdan kapasiteyle başlar. Aşan istek 'limit': istemci kuyrukta tutar, kova dolunca verilir. kgem = hesabın toplam kutu gem'i (yalnız ölçüm). */
+          const kv = KUPA.kutuKova || { kapasite: 15, dolum: 4 }, aralik = 864e5 / kv.dolum;
+          if (!(c.kb >= 0)) { c.kb = kv.kapasite; c.kbt = simdi; }
+          const dolan = Math.floor(Math.max(0, simdi - c.kbt) / aralik); if (dolan > 0) { c.kb = Math.min(kv.kapasite, c.kb + dolan); c.kbt = c.kb >= kv.kapasite ? simdi : c.kbt + dolan * aralik; }
+          if (gem > c.kb) { await yaz(uid, w, c); return yanit(res, 200, { ok: false, durum: 'limit', ...cuzdanYanit(c) }); }
+          c.kb -= gem; c.kgem = (c.kgem || 0) + gem;
         } else if (hedefKural) {
           if (simdi - c.kt0 < ((KUPA.hedefGun || {})[hedefKural] || 1) * 864e5) { if (ilk) await yaz(uid, w, c); return yanit(res, 200, { ok: false, durum: 'sinir', ...cuzdanYanit(c) }); }   /* hesap yaşı: hedef en erken ceil(N/hız) gün sonra */
           const bugun = new Date(simdi).toISOString().slice(0, 10); if (c.hgun !== bugun) { c.hgun = bugun; c.hsay = 0; }
