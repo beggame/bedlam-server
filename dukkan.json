@@ -1,6 +1,7 @@
 {
  "_aciklama": "Faz 7.7 dükkân ve ekonomi (godot/EKONOMI.md). coin: oynayarak (yerel profil) ve dükkândaki ödüllü reklamdan (reklamOdul: reklam başına coin, günde en çok gunluk kez; kozmetik/gem vermez); gem: gerçek para test ürünü + nadir ödül, bakiye SUNUCUDA (sunucu/g_cuzdan.js; bu dosyanın kopyası sunucu/dukkan.json). Güç veren ürün yok; ücretli paketteki kutunun oranları ORANLAR penceresinde.",
  "surum": 5,
+ "vitrinIndirim": { "oran": 0.2, "_not": "günün yıldızı (vitrin büyük kartı) 20 saatte bir %20 indirimli; sunucu g_cuzdan harca d.vitrin" },
  "coin": {
   "mac": 12,
   "galibiyet": 18,

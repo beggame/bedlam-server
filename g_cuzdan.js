@@ -97,7 +97,8 @@ const OLCEK = 5;   // 2026-11-07 gem ölçeği: fiyat ve bakiyeler 5'e bölünd�
 const olcekCevir = (x, eski) => Math.ceil((x || 0) * eski / OLCEK);
 const olcekle = c => { const eski = c.olcek > 0 ? c.olcek : 1; if (eski !== OLCEK) { c.gem = olcekCevir(c.gem, eski); c.kgem = olcekCevir(c.kgem, eski); c.borc = olcekCevir(c.borc, eski); c.olcek = OLCEK; } return c; };
 const ALIM_EN_COK = 200, klon = c => ({ ...c, sahip: [...c.sahip], tek: [...c.tek], islemler: [...c.islemler], alim: [...(c.alim || [])], goc: [...(c.goc || [])] });
-const coz = f => olcekle({ olcek: +(f?.olcek?.integerValue || 0), gem: +(f?.gem?.integerValue || 0), sahip: (f?.sahip?.arrayValue?.values || []).map(x => x.stringValue), islemler: (f?.islemler?.arrayValue?.values || []).map(x => x.stringValue), tek: tekCoz(f), kt0: +(f?.kt0?.integerValue || 0), kgun: f?.kgun?.stringValue || '', kgem: +(f?.kgem?.integerValue || 0), borc: +(f?.borc?.integerValue || 0), borcT: +(f?.borcT?.integerValue || 0), alim: (f?.alim?.arrayValue?.values || []).map(x => x.stringValue), goc: (f?.goc?.arrayValue?.values || []).map(x => x.stringValue), hs: +(f?.hs?.integerValue || 0), hw: f?.hw?.stringValue || '', hgun: f?.hgun?.stringValue || '', hsay: +(f?.hsay?.integerValue || 0), et: +(f?.et?.integerValue || 0), kb: f?.kb?.integerValue != null ? +f.kb.integerValue : -1, kbt: +(f?.kbt?.integerValue || 0) });   /* kb -1: kova alanı yok (eski cüzdan) → ilk kutu isteğinde kapasiteyle başlar */
+const VITRIN_ARA = 20 * 3600 * 1000;   /* vitrin indirimi: 20 saatte bir (saat dilimi farkı gün sınırında takılmasın) */
+const coz = f => olcekle({ olcek: +(f?.olcek?.integerValue || 0), gem: +(f?.gem?.integerValue || 0), sahip: (f?.sahip?.arrayValue?.values || []).map(x => x.stringValue), islemler: (f?.islemler?.arrayValue?.values || []).map(x => x.stringValue), tek: tekCoz(f), kt0: +(f?.kt0?.integerValue || 0), kgun: f?.kgun?.stringValue || '', kgem: +(f?.kgem?.integerValue || 0), borc: +(f?.borc?.integerValue || 0), borcT: +(f?.borcT?.integerValue || 0), alim: (f?.alim?.arrayValue?.values || []).map(x => x.stringValue), goc: (f?.goc?.arrayValue?.values || []).map(x => x.stringValue), hs: +(f?.hs?.integerValue || 0), hw: f?.hw?.stringValue || '', hgun: f?.hgun?.stringValue || '', hsay: +(f?.hsay?.integerValue || 0), et: +(f?.et?.integerValue || 0), kb: f?.kb?.integerValue != null ? +f.kb.integerValue : -1, kbt: +(f?.kbt?.integerValue || 0), vt: +(f?.vt?.integerValue || 0) });   /* kb -1: kova alanı yok (eski cüzdan) → ilk kutu isteğinde kapasiteyle başlar */
 // SAHTE_CUZDAN=1: YALNIZ YEREL GELİŞTİRME — Firestore yerine bellek deposu (aynı ön koşul anlamı); kimlik doğrulaması gerçek kalır. Render'da ASLA açılmaz.
 const bellek = new Map(); let bellekSurum = 0;
 /** Set içerik genişlemesi göçü ("satın alınan değer kaybetmez"): dukkan.json'da sonradan öğe eklenen tekSefer paketlerin (ogeler'i olan) alınmış olanları için eksik öğeler sahip'e eklenir (GEM VERİLMEZ).
@@ -128,7 +129,7 @@ async function belgeOkuT(yol) {
 }
 async function belgeOku(yol) { const b = await belgeOkuT(yol); return b ? b.alan : null; }
 /** Cüzdan belgesinin düz alanları (yaz ve taşıma/ek yazımlar paylaşır). */
-const cuzdanAlan = c => ({ olcek: OLCEK, gem: c.gem, sahip: c.sahip, islemler: c.islemler.slice(-50), ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, kt0: c.kt0 || 0, kgun: c.kgun || '', kgem: c.kgem || 0, borc: c.borc || 0, borcT: c.borcT || 0, alim: (c.alim || []).slice(-ALIM_EN_COK), goc: c.goc || [], hs: c.hs || 0, hw: c.hw || '', hgun: c.hgun || '', hsay: c.hsay || 0, et: c.et || 0, kb: c.kb >= 0 ? c.kb : -1, kbt: c.kbt || 0 });
+const cuzdanAlan = c => ({ olcek: OLCEK, gem: c.gem, sahip: c.sahip, islemler: c.islemler.slice(-50), ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, kt0: c.kt0 || 0, kgun: c.kgun || '', kgem: c.kgem || 0, borc: c.borc || 0, borcT: c.borcT || 0, alim: (c.alim || []).slice(-ALIM_EN_COK), goc: c.goc || [], hs: c.hs || 0, hw: c.hw || '', hgun: c.hgun || '', hsay: c.hsay || 0, et: c.et || 0, kb: c.kb >= 0 ? c.kb : -1, kbt: c.kbt || 0, vt: c.vt || 0 });
 /** Ön koşullu yazım; çakışmada 'cakisma', ek belge (exists:false) çakışırsa 'var' döner (çağıran yeniden okur). ek: aynı commit'te yazılacak ek belgeler { yol, alan, kosul? } (kosul varsayılan { exists:false }; { exists:true } | { updateTime }). */
 async function yaz(uid, onceki, c, ek = []) {
   if (process.env.SAHTE_CUZDAN === '1') {
@@ -204,7 +205,7 @@ function kur(app, secenek = {}) {
     return { d, uid };
   }
   /** Her yanıtta borc (0 dahil) ve kilit (boş dizi dahil) gider; kilit = borçtan sonra gemle alınmış öğeler, öğeler silinmez. */
-  const cuzdanYanit = c => ({ gem: c.gem, sahip: c.sahip, ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, borc: c.borc > 0 ? c.borc : 0, kilit: c.borc > 0 ? kilitHesap(c) : [] });
+  const cuzdanYanit = c => ({ gem: c.gem, sahip: c.sahip, ilkPaket: c.tek.includes('ilk_paket'), tek: c.tek, borc: c.borc > 0 ? c.borc : 0, kilit: c.borc > 0 ? kilitHesap(c) : [], vitrinT: c.vt ? Math.floor(c.vt / 1000) : 0 });   /* vitrinT: son indirimli alım (unix sn); istemci 20 saat dolmadan indirimi göstermez (başka cihaz/yeniden kurulum) */
   /** Play onayı (tüketilir: consume, kalıcı: acknowledge); hata yanıtı bozmaz, yalnız günlük + sayaç. */
   async function onayEt(p, d, u) {
     try {
@@ -263,19 +264,27 @@ function kur(app, secenek = {}) {
   });
   app.post('/g/cuzdan/harca', async (req, res) => {
     const o = await ortak(req, res); if (!o) return; const { d, uid } = o; istat.harca++;
-    const gs = (DUKKAN.gemSet || {})[d.oge] || null, f = gs ? { gem: gs.gem } : DUKKAN.fiyat[d.oge];   // gs: gemle alınan öğe seti (dukkan.json gemSet: tek işlemde eksik parçalar, fiyat setEksik/setFiyat; en az 2 parça eksik olmalı)
+    let gs = (DUKKAN.gemSet || {})[d.oge] || null, f = gs ? { gem: gs.gem } : DUKKAN.fiyat[d.oge];
+    if (!f && typeof d.oge === 'string' && Object.hasOwn(DUKKAN.tankKostumFiyat || {}, d.oge)) {   /* Hep Birlikte tank kostümü: son çağrısı bitince YALNIZ gemle; tank işareti verilmez */
+      let sat = false; try { sat = await require('./g_birlikte').kostumSatista(d.oge); } catch (e) { sat = false; }
+      if (sat) f = { gem: DUKKAN.tankKostumFiyat[d.oge] };
+    }   // gs: gemle alınan öğe seti (dukkan.json gemSet: tek işlemde eksik parçalar, fiyat setEksik/setFiyat; en az 2 parça eksik olmalı)
     if (!f || !f.gem || typeof d.islem !== 'string' || d.islem.length < 6 || d.islem.length > 64) return yanit(res, 400, { ok: false, durum: 'gecersiz' });
     try {
       for (let deneme = 0; deneme < 3; deneme++) {
         const w = await oku(uid); const c = klon(w.c);
         if (c.islemler.includes('h:' + d.islem)) return yanit(res, 200, { ok: true, durum: 'zaten', ...cuzdanYanit(c) });
         if (c.borc > 0) return yanit(res, 200, { ok: false, durum: 'borc', borc: c.borc, ...cuzdanYanit(c) });   // iade borcu kapanana kadar gemle alım yok
-        const eksik = gs ? setEksik(gs, c.sahip, d.parca) : null, tutar = gs ? setFiyat(gs, eksik) : f.gem;
+        /* 2026-12-19 (EP): vitrin indirimi. Günün yıldızı (istemci vitrini) için oyuncu başına 20 saatte BİR indirimli alım (dukkan.json vitrinIndirim.oran).
+           Sunucu vitrini yeniden hesaplamaz (sahiplik/seviye/dalga istemcide): kötüye kullanım en çok 20 saatte bir öğede oran kadar indirimdir. Set ve tank kostümü hariç. */
+        const vo = +((DUKKAN.vitrinIndirim || {}).oran || 0), vitrin = d.vitrin === true && !gs && vo > 0 && vo <= 0.5 && Object.hasOwn(DUKKAN.fiyat || {}, d.oge);
+        if (vitrin && c.vt && Date.now() - c.vt < VITRIN_ARA) return yanit(res, 200, { ok: false, durum: 'vitrin_kullanildi', ...cuzdanYanit(c) });
+        const eksik = gs ? setEksik(gs, c.sahip, d.parca) : null, tutar0 = gs ? setFiyat(gs, eksik) : f.gem, tutarV = vitrin ? Math.max(1, Math.round(f.gem * (1 - vo))) : tutar0, vitrinGecerli = vitrin && tutarV < tutar0, tutar = vitrinGecerli ? tutarV : tutar0;   /* indirim sıfıra inerse (çok ucuz öğe) vt tüketilmez */
         if (gs ? eksik.length < 2 : c.sahip.includes(d.oge)) return yanit(res, 200, { ok: false, durum: 'zaten_var', ...cuzdanYanit(c) });
         if (d.fiyat !== undefined && d.fiyat !== tutar) return yanit(res, 200, { ok: false, durum: 'fiyat_degisti', fiyat: tutar, ...cuzdanYanit(c) });   // ekrandaki fiyattan farklı gem düşülmez (fiyat gönderilmezse: eski istemci, denetim yok)
         if (c.gem < tutar) return yanit(res, 200, { ok: false, durum: 'yetersiz', ...cuzdanYanit(c) });
         const alinan = gs ? eksik : [d.oge], simdi = Date.now();
-        c.gem -= tutar; c.sahip.push(...alinan); c.islemler.push('h:' + d.islem); c.alim.push(...alinan.map(x => x + '@' + simdi)); c.alim = c.alim.slice(-ALIM_EN_COK);
+        c.gem -= tutar; if (vitrinGecerli) c.vt = simdi; c.sahip.push(...alinan); c.islemler.push('h:' + d.islem); c.alim.push(...alinan.map(x => x + '@' + simdi)); c.alim = c.alim.slice(-ALIM_EN_COK);
         if (await yaz(uid, w, c) === 'ok') { console.log(`[cuzdan] -${tutar} gem ${d.oge} ${uid.slice(0, 8)}`); return yanit(res, 200, { ok: true, durum: 'alindi', ...cuzdanYanit(c) }); }
       }
       return yanit(res, 409, { ok: false, durum: 'hata' });
