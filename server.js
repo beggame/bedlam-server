@@ -669,6 +669,7 @@ require('./g_iade').bildirimKur(app);   // Play RTDN (Pub/Sub push) /g/play-bild
 require('./g_ekonomi').kur(app);   // GET /g/ekonomi (dükkân ekonomi sayıları, gem fiyatı yok)
 const gSosyal = require('./g_sosyal').kur(app);   // Faz 7.8 /g/rapor v1
 const gCokme = require('./g_cokme').kur(app);   // Adım 11 /g/cokme çökme raporu
+const gBildir = require('./g_bildir').kur(app);   // EP 2026-12-21 /g/bildir oyuncu sorun bildirimi
 const gBirlikte = require('./g_birlikte').kur(app, { jetonVar: j => gJeton.has(j), sosGonder: gSos.gonder, sosBagli: gSos.bagliMi, sosEngelli: gSos.engelliMi });   // HEP BİRLİKTE Büyük Tank (/g/birlikte v1; süresiz ortak tank) + teşekkür köprüsü (/g/sos)
 require('./g_hikaye').kur(app, { golgeBildir: (...a) => gBirlikte.golgeBildir(...a), adAl: (...a) => gBirlikte.adAl(...a) });   // Sosyal Paket 1: /g/hikaye (bölüm sonuçları, oran, gölge)
 
@@ -678,7 +679,7 @@ app.get('/stats', (req, res) => {
   statDay();
   res.set('Cache-Control', 'no-store');
   res.json({
-    godot: { online: gwss.clients.size, kuyruk: gKuyruk.length, odalar: gOdalar.size, ...gStats, minPv: MIN_PV_GODOT, magaza: gMagaza.istat, hesap: gHesap.istat, cuzdan: gCuzdan.istat, butunluk: require('./g_cuzdan').butunluk.istat, iade: gIade.istat, sosyal: gSosyal.istat, lig: gLig.istat, cokme: gCokme.istat, birlikte: gBirlikte.istat, sos: gSos.istat() },
+    godot: { online: gwss.clients.size, kuyruk: gKuyruk.length, odalar: gOdalar.size, ...gStats, minPv: MIN_PV_GODOT, magaza: gMagaza.istat, hesap: gHesap.istat, cuzdan: gCuzdan.istat, butunluk: require('./g_cuzdan').butunluk.istat, iade: gIade.istat, sosyal: gSosyal.istat, lig: gLig.istat, cokme: gCokme.istat, bildir: gBildir.istat, birlikte: gBirlikte.istat, sos: gSos.istat() },
     online: wss.clients.size, queue: queue.length, rooms: rooms.size,
     today: stats.day, matches: stats.matches, kural: stats.kural, botFills: stats.botFills, peakOnline: stats.peakOnline,
     ice: turnMode(), iceIssued: stats.iceIssued, iceDayCap: ICE_DAY_CAP, turn30dGB: guard.gb, turnCapGB: TURN_MONTH_CAP_GB, turnBlocked: guard.blocked, guardErr: guard.err, yakalanmayan, uptime: Math.round(process.uptime())
