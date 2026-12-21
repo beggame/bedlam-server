@@ -78,10 +78,24 @@ async function silmeTuru(simdi = Date.now()) {
   istat.son = new Date(simdi).toISOString(); return silinen;
 }
 
+/* EP 2026-12-21 UZAKTAN BAYRAK: AYAR_BAYRAK ortam değişkeni (JSON, ör. {"atolye":false}) → /g/ayar "bayrak". Yalnız izinli anahtarlar ve true/false.
+   Tanımsızsa {} gönderilir (istemci kaydı temizlenir; güvenlik denetimi Ö1). Yalnız JSON bozuksa "bayrak" gönderilmez (istemci son kaydını korur).
+   İstemci kaydı uygulama sürümüne bağlar ve bir sonraki açılışta uygular (Ozellik.cs). */
+const BAYRAK_IZINLI = ['macera', 'maceraYakinda', 'sorunBildir', 'eskiKamera'];   /* EP 2026-12-21: yalnız yeni/deneme özellikleri; oyunun asıl parçaları uzaktan kapatılmaz */
+let bayrakUyarildi = '';
+function bayrakAl() {
+  const ham = process.env.AYAR_BAYRAK; if (!ham) return {};
+  try {
+    const j = JSON.parse(ham); if (!j || typeof j !== 'object' || Array.isArray(j)) throw new Error('nesne değil');
+    const o = {}, atlanan = []; for (const [k, v] of Object.entries(j)) { if (BAYRAK_IZINLI.includes(k) && typeof v === 'boolean') o[k] = v; else atlanan.push(k); }
+    if (atlanan.length && bayrakUyarildi !== ham) { bayrakUyarildi = ham; console.log('[ayar] AYAR_BAYRAK atlanan anahtar/değer: ' + atlanan.join(', ')); }
+    return o;
+  } catch (e) { if (bayrakUyarildi !== ham) { bayrakUyarildi = ham; console.log('[ayar] AYAR_BAYRAK bozuk JSON: ' + e.message); } return null; }
+}
 function kur(app) {
   app.get('/g/ayar', (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json({ v: 1, t: Date.now(), bakim: process.env.AYAR_BAKIM === '1', mesaj: process.env.AYAR_MESAJ || '', minPv: Number(process.env.MIN_PV_GODOT) || 0 });
+    res.json({ v: 1, t: Date.now(), bakim: process.env.AYAR_BAKIM === '1', mesaj: process.env.AYAR_MESAJ || '', minPv: Number(process.env.MIN_PV_GODOT) || 0, ...((b => b ? { bayrak: b } : {})(bayrakAl())) });
   });
   if (process.env.NODE_ENV !== 'test') {
     const dongu = () => silmeTuru().catch(e => { istat.hata++; console.log('[hesap] tur hatası', e.message); });
@@ -90,4 +104,4 @@ function kur(app) {
   return { istat };
 }
 
-module.exports = { kur, silmeTuru, istat, BEKLEME_MS };
+module.exports = { bayrakAl, kur, silmeTuru, istat, BEKLEME_MS };
