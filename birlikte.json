@@ -65,7 +65,7 @@
   "minHedef": 300,
   "sonCagriGun": 7,
   "sonCagriEsik": 80,
-  "odulGun": 14,
+  "odulGun": 7,
   "bekleyenEnCok": 2
  },
  "_botAd": "Akış (/g/birlikte) bot dolumunda gösterilen oyuncu adları; ~64 doğal görünümlü ad (~%28 Latin dışı: Arapça, Farsça, Urduca, Devanagari, Bengalce, Birmanca, Tayca), döngüyle seçilir (aynı ad sık tekrarlanmaz). Teşekkür düğmesi yok.",
