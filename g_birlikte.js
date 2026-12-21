@@ -40,6 +40,7 @@
 //     → { v:1, ok, akis:[{ t, n }] (diğer oyuncuların isimsiz genel katkıları; akisT (ms) sonrası, en çok 30, en yeni sonda; akisT yoksa son 2 dk), tankId, hedef, toplam, kostum, acilis, botGunluk, kisisel, mac, offlineKalan, esikler:[{ puan, kutu?, kutuMiktar?, gem?, kostum?, yedekKutu?, yasGun?, bagliHesap? }],
 //         sonCagri: { tankId, kostum, kisisel, alinan[], bitis } | null, sonCagriBitis (ms; yoksa 0),
 //         bekleyenTanklar: [{ tankId, kostum, hedef, dolma, odulBitis, kisisel, alinan[] }]  (dolmuş, ödülü hâlâ alınabilir; en yeni önce, en çok 2),
+//         satista: [tank kostümü id'leri] (son çağrısı bitmiş, dükkânda YALNIZ gemle satılan; tank/genel.satis),
 //         isaret: [kostümü kazanılan tank id'leri], bagli (anonim olmayan giriş), hesapGun, t }
 //   POST /g/birlikte/bagla  { v:1, kimlik, sig }  → { ok, durum: 'baglandi'|'zaten' } | { ok:false, durum: 'baska'|'gecersiz' }
 //   POST /g/birlikte/katki  { v:1, kimlik, mid, kazandi, tur?: 'offline'|'cevrimici'|'ozel'|'gizli', sig?, bitis? (unix sn), sure? (sn), akisT? }
@@ -235,7 +236,8 @@ async function doldurIc(simdi) {
   const T2 = sonrakiHedef(tk.T, g, dolma - tk.acilis), ks = kostumSec(v.verilen || [], tk.kostum);
   const ozet = { id: tk.id, T: tk.T, kostum: tk.kostum, acilis: tk.acilis, dolma, gercek: g };
   const yeni = { id: tk.id + 1, T: T2, kostum: ks.kostum, acilis: dolma, R: Math.round(T2 / AYAR.hedefCarpan * 10) / 10, durum: 'acik' };
-  const g2 = { acik: yeni.id, son: [ozet, ...(v.son || [])].slice(0, 4), verilen: ks.verilen };
+  const satis0 = satisListe(v), satT = dolma + AYAR.odulGun * GUN, satis = [...satis0.filter(x => x.k !== tk.kostum), { k: tk.kostum, t: satT }];   /* kostüm döngüde tekrar gelirse süre güncellenir */   /* son çağrı bitince kostüm yalnız gemle satılır */
+  const g2 = { acik: yeni.id, son: [ozet, ...(v.son || [])].slice(0, 4), verilen: ks.verilen, satis };
   try {
     await topluYaz([{ yol: 'tank/genel', veri: g2, kosul: { updateTime: b._ut } }, { yol: 'tank/' + tk.id, veri: { ...tankVeri(tk), durum: 'doldu', dolma, gercek: g } }, { yol: 'tank/' + yeni.id, veri: yeni, say: { gy: 1 }, kosul: { exists: false } }]);
     istat.yazim += 3;
@@ -246,6 +248,17 @@ async function doldurIc(simdi) {
   jenerikIs.set(tk.id, jenerikOlustur(tk.id, { ...tankVeri(tk), durum: 'doldu', dolma, gercek: g }));   /* arka plan: kuyrukta bosalt'tan sonra çalışır, sıra kuyruğunu bekletmez */
   farkEkle(tk.id, tk.fark); tk = tankNesne(yeni, 0); gn = g2;
   return true;
+}
+/* satış listesi [{ k: kostüm, t: satış başlangıcı ms }]; eski genel belgede yoksa son[]'dan türetilir (ilk dolmada kalıcı yazılır) */
+const satisListe = v => Array.isArray(v && v.satis) ? v.satis.filter(x => x && typeof x.k === 'string') : ((v && v.son) || []).filter(o => o && typeof o.kostum === 'string').map(o => ({ k: o.kostum, t: o.dolma + AYAR.odulGun * GUN }));
+/* açık tankın, son çağrısı süren ve ödül süresi (odulGun, 14 gün) bitmemiş tankın kostümü satılmaz: ödülünü almamış oyuncu bedava kostüme gem ödemesin (güvenlik denetimi 2026-12-21); (kostumSec 18'den sonra aynı kostümü yeniden verir) */
+const satistaKostumlar = simdi => { const yasak = new Set([tk && tk.kostum, (sonCagriTank(simdi) || {}).kostum, ...bekleyenler(simdi).map(o => o.kostum)]); return satisListe(gn).filter(x => x.t <= simdi && !yasak.has(x.k)).map(x => x.k); };
+/** Bu tank kostümü şu an dükkânda gemle satılıyor mu (son çağrısı bitmiş). Genel belge yüklenmediyse yükler; hata olursa false (g_cuzdan tembel çağırır; async). */
+let saatF = () => Date.now();   /* kur() seçenek.simdi ile değişir (test saati) */
+async function kostumSatista(id, simdi = saatF()) {
+  if (typeof id !== 'string') return false;
+  if (!gn) { try { await genelAl(simdi); } catch (e) { return false; } }
+  return satistaKostumlar(simdi).includes(id);
 }
 const sonCagriTank = t => { const o = gn && gn.son && gn.son[0]; return o && t < o.dolma + AYAR.sonCagriGun * GUN ? o : null; };
 /* son çağrı yalnız önceki tankta ilk eşiği (sonCagriEsik, büyük kutu) geçmiş oyuncuya: kayıt yoksa ya da altındaysa null (EP 2026-12-07) */
@@ -482,7 +495,7 @@ function durumYanit(u, simdi, bagli, uid, jen = {}) {
     kisisel: kt.p, mac: kt.m, offlineKalan: offlineKalan(u, simdi, bagli, uid), esikler: ESIK_TABLO,
     sonCagri: scK ? { tankId: sc.id, kostum: sc.kostum, kisisel: scK.p, alinan: scK.al, bitis: sc.dolma + AYAR.sonCagriGun * GUN } : null, sonCagriBitis: scK ? sc.dolma + AYAR.sonCagriGun * GUN : 0,
     bekleyenTanklar: bekleyenler(simdi).map(o => { const k = u.t[o.id] || { p: 0, al: [] }; return { tankId: o.id, kostum: o.kostum, hedef: o.T, dolma: o.dolma, odulBitis: o.dolma + AYAR.odulGun * GUN, kisisel: k.p, alinan: k.al, ...(jen[o.id] ? { jenerik: jen[o.id] } : {}) }; }),
-    isaret: u.rz.slice(-20), bagli: !!bagli, hesapGun: u.ilk ? Math.floor((simdi - u.ilk) / GUN) : 0, t: simdi };
+    satista: satistaKostumlar(simdi), isaret: u.rz.slice(-20), bagli: !!bagli, hesapGun: u.ilk ? Math.floor((simdi - u.ilk) / GUN) : 0, t: simdi };
 }
 
 /** Yapımcı özeti: açık tankın gerçek (botsuz) katkısı ile bot dolumu ayrı; son saat ve saatlik geçmiş; dolan tankların gerçek payı; sayaçlar. */
@@ -587,7 +600,7 @@ async function jenerikAl(id) {
 const jenerikHazir = id => jenerikIs.get(id) || Promise.resolve();
 
 function kur(app, secenek = {}) {
-  const saat = secenek.simdi || (() => Date.now());
+  const saat = secenek.simdi || (() => Date.now()); saatF = saat;
   app.use('/g/birlikte', express.json({ limit: '24kb' }));   /* toplu gönderim: 50 öğe + kimlik jetonu */
   app.use('/g/birlikte', (err, req, res, next) => { res.status(err && err.status === 413 ? 413 : 400).json({ v: 1, ok: false, durum: 'gecersiz' }); });   /* bozuk JSON: yığın izi sızmaz */
   const yanit = (res, kod, o) => res.status(kod).json({ v: 1, ...o });
@@ -778,7 +791,7 @@ function kur(app, secenek = {}) {
       /* 'zaten': kutu yalnız ödül yakın zamanda verildiyse (kaybolan yanıtı kurtarmak için); eski ödülde kutu alanı yok (başka cihazda yeniden kutu açılmasın) */
       const kutuDon = r.durum !== 'zaten' || (r.t > 0 && Date.now() - r.t <= AYAR.zatenKutuDk * 60000);
       const kutu = !kutuDon ? '' : E.kutu || (E.kostum && !r.oge ? (E.yedekKutu || 'buyuk') : ''), kutuMiktar = kutu ? (E.kutu ? E.kutuMiktar || 1 : 1) : 0;
-      const rzYeni = r.oge && !u.rz.includes(tankId); if (rzYeni) u.rz = [...u.rz, tankId].slice(-60);
+      const rzHak = !!E.kostum && (!!r.oge || r.durum === 'verildi'), rzYeni = rzHak && !u.rz.includes(tankId);   /* işaret: kostüm eşiği ilk kez alınırken (kostüm dükkândan alınmış olsa da) */ if (rzYeni) u.rz = [...u.rz, tankId].slice(-60);
       if (!kt.al.includes(E.puan)) kt.al = [...kt.al, E.puan];
       await topluYaz([{ yol: `tank_oy/${uid}_${tankId}`, veri: { p: kt.p, m: kt.m, al: kt.al, ...(u.ad ? { ad: u.ad } : {}) }, isaret: ['a_' + E.puan], str: { uid } }, ...(rzYeni ? [{ yol: 'tank_oy/' + uid, veri: oyVeri(u), str: { uid } }] : [])]); istat.yazim++;
       if (r.durum === 'verildi') {
@@ -786,7 +799,7 @@ function kur(app, secenek = {}) {
         if (E.kostum) { if (r.oge) { istat.kostum++; console.log(`[birlikte] tank_kostum ${tankId} ${r.oge} ${uid.slice(0, 8)}`); } else istat.kostumYedek++; }
       }
       console.log(`[birlikte] ödül${r.durum === 'zaten' ? ' (zaten)' : ''} tank ${tankId} eşik ${E.puan} ${uid.slice(0, 8)}${r.gem ? ' +' + r.gem + ' gem' : ''}${r.oge ? ' +' + r.oge : ''}${kutu ? ' +kutu ' + kutu : ''}`);
-      yanit(res, 200, { ok: true, durum: r.durum, tankId, esik: E.puan, gem: r.gem || 0, ...(kutu ? { kutu, kutuMiktar } : {}), ...(r.oge ? { kostum: r.oge, isaret: 'tank' } : {}), ...(r.cuzdanGem !== undefined ? { cuzdanGem: r.cuzdanGem } : {}) });
+      yanit(res, 200, { ok: true, durum: r.durum, tankId, esik: E.puan, gem: r.gem || 0, ...(kutu ? { kutu, kutuMiktar } : {}), ...(r.oge ? { kostum: r.oge } : {}), ...(rzHak ? { isaret: 'tank' } : {}), ...(r.cuzdanGem !== undefined ? { cuzdanGem: r.cuzdanGem } : {}) });
     } catch (e) { console.log('[birlikte] odul hata', e.message); yanit(res, 502, { ok: false, durum: 'hata' }); }
   });
   if (!secenek.zamanlayiciYok) {
@@ -831,4 +844,4 @@ function unut(uid, simdi = Date.now()) {
 }
 /** Test: bellek durumunu sıfırla (süreç içi testler). */
 function _sifirla() { akisHalka = []; dvKayit.clear(); tsGun.clear(); jenerikOn.clear(); jenerikIs.clear(); gyDeneme.clear(); gyDurum.yapildi = false; gyDurum.eklenen = 0; tk = null; gn = null; yukleniyor = null; kapaniyor = false; eskiFark.clear(); oyuncu.clear(); kirli.clear(); macKayit.clear(); jetonUid.clear(); aktif.clear(); ozelMaclar = []; bellek.clear(); ipSay.clear(); silinen.clear(); Object.assign(istat, yeniIstat()); }
-module.exports = { kur, kapat, unut, bosalt, tazele, botAnlik, dolmaAni, sonrakiHedef, hedefT, kostumSec, jetonBagla, macBasla, macBitir, macAyril, macYenile, macTuket, gizliKuyruk, gizliTuket, macSuruyor, bonusCoz, dvTuket, ciftBul, ciftSil, golgeBildir, golgeTesekkur, adAl, adFiltre, jenerikHazir, AYAR, VERI, ESIKLER, istat, _sifirla, _akis: () => akisHalka, _tank: () => tk, _genel: () => gn, _oyuncu: oyuncu, _kirli: kirli, _tesSifirla: () => { ciftTesGun.clear(); aliciTesGun.clear(); } };
+module.exports = { kostumSatista, kur, kapat, unut, bosalt, tazele, botAnlik, dolmaAni, sonrakiHedef, hedefT, kostumSec, jetonBagla, macBasla, macBitir, macAyril, macYenile, macTuket, gizliKuyruk, gizliTuket, macSuruyor, bonusCoz, dvTuket, ciftBul, ciftSil, golgeBildir, golgeTesekkur, adAl, adFiltre, jenerikHazir, AYAR, VERI, ESIKLER, istat, _sifirla, _akis: () => akisHalka, _tank: () => tk, _genel: () => gn, _oyuncu: oyuncu, _kirli: kirli, _tesSifirla: () => { ciftTesGun.clear(); aliciTesGun.clear(); } };
