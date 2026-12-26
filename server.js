@@ -224,7 +224,6 @@ app.get('/ice', async (req, res) => {
 //   - host = sunucuya en düşük gecikmeli oyuncu (ws ping ile ölçülür)
 const MM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // oyunla aynı alfabe
 const ALL_MODES = ['classic', 'train', 'climb'];
-const MODE_W = { classic: 0.6, train: 0.2, climb: 0.2 };
 let queue = []; // {ws, pv, size, modes:Set, tz, bot, t0}
 
 function makeCode() {   // crypto.randomInt; 4 karakter, aynı alfabe; mevcut odalarla (gOdalar + /mm rooms) çakışırsa yeniden üret
@@ -247,12 +246,6 @@ function parseModes(d) {
 }
 function tzWindow(waitMs) { return waitMs < 4000 ? 2 : waitMs < 8000 ? 5 : 99; }
 function intersect(a, b) { return new Set([...a].filter(x => b.has(x))); }
-function pickMode(set) {
-  const arr = [...set]; let sum = 0; for (const m of arr) sum += MODE_W[m];
-  let r = Math.random() * sum;
-  for (const m of arr) { r -= MODE_W[m]; if (r <= 0) return m; }
-  return arr[0];
-}
 
 function tryMatch() {
   const now = Date.now();
@@ -275,7 +268,7 @@ function tryMatch() {
     if (group.length < a.size) continue;
     queue = queue.filter(e => !group.includes(e));
     const code = makeCode();
-    const mode = pickMode(modes);
+    const mode = KURAL.modSec(modes, group.map(e => e.kurallar), Math.random);
     const kural = KURAL.sec(kurallarCfg, mode, group.map(e => e.kurallar), now, Math.random);
     const host = group.slice().sort((x, y) => (x.ws._rtt ?? 999) - (y.ws._rtt ?? 999))[0];
     for (const e of group) {
@@ -447,6 +440,7 @@ function gKadro(uyeler) { return uyeler.map(w => ({ id: w._gid, ad: w._ad, karak
 // Faz 7 K3: iki taraftan biri diğerini engellediyse eşleşmez; farklı pv hiç eşleşmez (AG.md §10 sürüm kuralı)
 function gEngelli(a, b) { return (!!b._kimlik && a._engel && a._engel.has(b._kimlik)) || (!!a._kimlik && b._engel && b._engel.has(a._kimlik)); }
 function gUyumlu(a, b) { return a._pv === b._pv && !gEngelli(a, b); }
+const gDizme = require('./g_dizme').kur(gSend);   /* VAGON DİZME: maç öncesi vagon seçimini sunucu yürütür */
 function gBaslat(oda, tur, ek = {}) {
   oda.basladi = true; oda.tohum = gTohum(); oda.harita = G_HARITALAR[Math.floor(Math.random() * G_HARITALAR.length)];
   oda.uyeler.forEach((w, i) => gSend(w, { t: 'esles', oyuncu: i, kod: oda.kod, tohum: oda.tohum, harita: oda.harita, kadro: gKadro(oda.uyeler), tur, ...ek }));
@@ -459,6 +453,7 @@ function gOdadanCik(ws) {
   /* Büyük Tank: maç sonu = hızlı arama/dereceli odadan ilk ayrılış; özel odada kurucu çıktı ya da oda tek kişiye düşüyor. Diğer ayrılan üye hak almaz (g_birlikte.js) */
   if (!oda.ozel || kurucuydu || oda.uyeler.length <= 2) gBirlikte.macBitir(oda); else gBirlikte.macAyril(oda, ws._jeton);
   oda.uyeler = oda.uyeler.filter(w => w !== ws); ws._goda = null;
+  gDizme.cikti(oda, ws._gid);
   if (oda.ozel) {
     // pv 4 özel oda: kurucu dışında biri çıkarsa oda açık kalır (maçtaysa kalanlar onu eler, maç sürer; lobideyse yuvası boşalır).
     // Kurucu çıkarsa oda kapanır: kalanlar maçtaysa maçı bitirir, sonra menüye döner.
@@ -511,11 +506,12 @@ function gKuyrukOdasi(grup) {
   grup.sort((x, y) => x.t0 - y.t0);
   gKuyruk = gKuyruk.filter(e => !grup.includes(e));
   const kod = makeCode();
-  const oda = { kod, uyeler: grup.map(e => e.ws), basladi: false };
+  const oda = { kod, uyeler: grup.map(e => e.ws), basladi: false, kisi: grup[0].kisi };
   gOdalar.set(kod, oda); for (const e of grup) e.ws._goda = oda;
   let ortak = grup[0].modlar || new Set(['classic']); for (const e of grup) ortak = intersect(ortak, e.modlar || new Set(['classic']));
-  const mod = ortak.size ? pickMode(ortak) : 'classic';   /* ortak modlardan ağırlıklı (klasik 0,6, tren 0,2, tırmanma 0,2) */
-  const kural = KURAL.sec(kurallarCfg, mod, grup.map(e => e.kurallar), Date.now(), Math.random);   /* FARKLI KURALLAR: gruptaki herkes açıksa ağırlıklı (can 3, diğerleri 1); tırmanmada kural yok */
+  const dizme = grup.every(e => (e.ws._pv | 0) >= KURAL.DIZME_PV);   /* eski sürüm vagon dizmeyi tanımaz */
+  const mod = ortak.size ? KURAL.modSec(ortak, grup.map(e => e.kurallar), Math.random, dizme) : 'classic';   /* ortak modlardan ağırlıklı: normal 3 + kural sayısı (kural.js) */
+  const kural = KURAL.sec(kurallarCfg, mod, grup.map(e => e.kurallar), Date.now(), Math.random, dizme);   /* FARKLI KURALLAR: gruptaki herkes açıksa ağırlıklı (can 3, diğerleri 1); tırmanmada kural yok */
   stats.kural[kural] = (stats.kural[kural] || 0) + 1;
   gBaslat(oda, 'ara', { ...(grup[0].kisi > 2 ? { kisi: grup[0].kisi, takim: grup[0].takim } : {}), ...(kural !== 'can' ? { kural } : {}), ...(mod !== 'classic' ? { mod } : {}) });
   if (oda.uyeler.length >= 2) gBirlikte.macBasla(oda, oda.uyeler.map(w => w._jeton), 'cevrimici');   /* Büyük Tank: sunucunun kurduğu insan odası; hak odadan ilk ayrılışta (≥ 60 sn, iki farklı bağlı uid; g_birlikte.js) */
@@ -605,6 +601,8 @@ gwss.on('connection', ws => {
       /* Büyük Tank: kilit 0 → 1 maç başı, 1 → 0 maç sonu; hak YALNIZ sonda (≥ 60 sn ve odada iki farklı bağlı uid; her uid'e kendi jetonuyla; özel ×2; g_birlikte.js) */
       if (!oncekiOyunda && d.oyunda && oda.uyeler.length >= 2) gBirlikte.macBasla(oda, oda.uyeler.map(w => w._jeton), 'ozel');
       else if (oncekiOyunda && !d.oyunda) gBirlikte.macBitir(oda);
+    } else if (gDizme.mesaj(ws, d)) {
+      return;
     } else if (d.t === 'rovans_mac') {
       /* Büyük Tank: hızlı arama rövanşı başladı (istemci MacaGec, eşleşmenin 2.+ maçı). Tüm üyeler 10 sn içinde bildirirse önceki maç (≥ 60 sn) hak yazar, yeni maç başlar (g_birlikte.macYenile) */
       const oda = ws._goda; if (!oda || oda.ozel || oda.dereceli || !oda.uyeler.includes(ws) || oda.uyeler.length < 2) return;
