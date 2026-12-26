@@ -56,14 +56,15 @@
  "tank": {
   "_ilkRiyi": "Tank 1 için 'iyi' günlük GERÇEK katkı (R_iyi). ŞİMDİLİK TAHMİN: kullanıcının Firebase verisiyle (günlük mac_bitti × 1,5 puan × güvenilir hesap payı) güncellenecek (godot/KULLANICI-YAPACAK.md). Ortam BIRLIKTE_ILK_RIYI üstüne yazar.",
   "ilkRiyi": 150,
-  "_aciklama": "T = hedefCarpan × R_iyi. Bot her gün sabit T/botGun, saat saat eşit (gerçek katkı 0 → botGun. günde dolar). Sonraki tank: R_iyi = riyiCarpan × önceki tankın ortalama günlük gerçek katkısı; T önceki T'nin altSinir–ustSinir katı, en az minHedef. sonCagriGun: tank dolduktan sonra katkı önceki tankın kişisel sayacına da yazılır; yalnız önceki tankta en az sonCagriEsik (kostümden önceki son eşik, 80) puanı olana (EP 2026-12-07). odulGun: ödül alma süresi (dolmadan sonra). bekleyenEnCok: aynı anda ödülü alınabilir dolmuş tank sayısı.",
+  "_aciklama": "T = hedefCarpan × R_iyi. Bot her gün sabit T/botGun, saat saat eşit (gerçek katkı 0 → botGun. günde dolar). Sonraki tank: R_iyi = riyiCarpan × önceki tankın ortalama günlük gerçek katkısı; T önceki T'nin altSinir–ustSinir katı, en az minHedef. uzatmaGun (EP 2026-12-26): tank dolunca bu kadar gün açık kalır, eksik puanlar tamamlanır; süre bitince yeni tank açılır. sonCagriGun: yalnız uzatmasız kapanan tankta (tank 1), dolduktan sonra katkı önceki tankın kişisel sayacına da yazılır; yalnız önceki tankta en az sonCagriEsik (kostümden önceki son eşik, 80) puanı olana (EP 2026-12-07). odulGun: ödül alma süresi (dolmadan sonra). bekleyenEnCok: aynı anda ödülü alınabilir dolmuş tank sayısı.",
   "hedefCarpan": 60,
   "botGun": 30,
   "riyiCarpan": 1.2,
   "altSinir": 0.6,
   "ustSinir": 1.8,
   "minHedef": 300,
-  "sonCagriGun": 7,
+  "uzatmaGun": 3,
+  "sonCagriGun": 3,
   "sonCagriEsik": 80,
   "odulGun": 7,
   "bekleyenEnCok": 2
