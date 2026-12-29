@@ -557,7 +557,7 @@ gwss.on('connection', ws => {
     if (!mesajKovasi(ws)) return;
     const d = mesajAyristir(raw); if (!d) return;
     if (d.t === 'hello') {
-      if ((d.pv | 0) < MIN_PV_GODOT) { gSend(ws, { t: 'guncelle', minPv: MIN_PV_GODOT }); return; }
+      if ((d.pv | 0) < MIN_PV_GODOT) { ws._eskiSurum = true; gSend(ws, { t: 'guncelle', minPv: MIN_PV_GODOT }); return; }
       ws._hello = true; ws._pv = d.pv | 0;
       ws._ad = String(d.ad || 'Oyuncu').slice(0, 16); ws._kimlik = /^[A-Z0-9]{3,12}$/.test(String(d.kimlik || '')) ? String(d.kimlik) : ''; ws._karakter = String(d.karakter || 'kivilcim').slice(0, 24);
       ws._engel = new Set((Array.isArray(d.engel) ? d.engel : []).slice(0, 200).map(String).filter(x => /^[A-Z0-9]{3,12}$/.test(x)));
@@ -574,7 +574,7 @@ gwss.on('connection', ws => {
       gSend(ws, { t: 'devam_ok', id: ws._gid, kod: ws._goda.kod });
       return;
     }
-    if (!ws._hello) { gSend(ws, { t: 'hata', neden: 'hello yok' }); return; }
+    if (!ws._hello) { if (!ws._eskiSurum) gSend(ws, { t: 'hata', neden: 'hello yok' }); return; }   /* eski sürüm: istemci selamla birlikte ara/oda_kur da yollar; ikinci hata "güncelle" mesajını ezip uyarıyı gizliyordu (2026-12-29) */
     if (typeof d.kod === 'string') d.kod = d.kod.toUpperCase().slice(0, 8);
     if (d.t === 'oda_kur') {
       gKuyruktanCik(ws); gOdadanCik(ws);
